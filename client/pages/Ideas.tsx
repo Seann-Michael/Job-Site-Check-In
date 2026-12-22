@@ -334,7 +334,7 @@ export default function Ideas() {
 
   // ── Skeleton ──────────────────────────────────────────────────────────────────
   const SkeletonCard = () => (
-    <div className="bg-white rounded-lg border border-gray-200 p-6 animate-pulse space-y-3">
+    <div className="bg-card rounded-lg border border-border p-6 animate-pulse space-y-3">
       <div className="h-4 bg-muted rounded w-3/4" />
       <div className="h-3 bg-muted rounded w-full" />
       <div className="h-3 bg-muted rounded w-1/2" />
@@ -344,17 +344,17 @@ export default function Ideas() {
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <AppLayout>
-      <div className="min-h-screen bg-gray-50">
+      <div className="min-h-screen bg-background">
         {/* Header */}
-        <div className="bg-white border-b border-gray-200">
+        <div className="bg-card border-b border-border">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <h1 className="text-2xl font-bold text-gray-900">Ideas & Roadmap</h1>
-            <p className="mt-1 text-sm text-gray-600">Share your ideas and see what's coming next</p>
+            <h1 className="text-2xl font-bold text-foreground">Ideas & Roadmap</h1>
+            <p className="mt-1 text-sm text-muted-foreground">Share your ideas and see what's coming next</p>
           </div>
         </div>
 
         {/* Navigation */}
-        <div className="bg-white border-b border-gray-200 sticky top-0 z-10">
+        <div className="bg-card border-b border-border sticky top-0 z-10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between py-4 flex-wrap gap-3">
               <div className="flex space-x-1">
@@ -365,7 +365,7 @@ export default function Ideas() {
                     className={`px-3 py-2 text-sm font-medium rounded-md transition-colors capitalize ${
                       activeTab === tab
                         ? "bg-green-100 text-green-700"
-                        : "text-gray-500 hover:text-gray-700"
+                        : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
                     {tab}
@@ -482,7 +482,7 @@ export default function Ideas() {
           {/* ── Boards Tab ── */}
           {activeTab === "boards" && (
             <div className="space-y-6">
-              <h2 className="text-lg font-semibold text-gray-900">Boards</h2>
+              <h2 className="text-lg font-semibold text-foreground">Boards</h2>
               <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {CATEGORIES.map((board) => {
                   const Icon = board.icon;
@@ -491,7 +491,7 @@ export default function Ideas() {
                     <div
                       key={board.id}
                       onClick={() => { setSelectedCategory(board.id); setActiveTab("feedback"); }}
-                      className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition-all cursor-pointer group"
+                      className="bg-card rounded-lg border border-border p-6 hover:shadow-md transition-all cursor-pointer group"
                     >
                       <div className="flex items-start justify-between mb-4">
                         <div className={`p-3 rounded-lg ${board.color} text-white`}>
@@ -501,16 +501,16 @@ export default function Ideas() {
                           {loading ? (
                             <div className="h-7 w-10 animate-pulse bg-muted rounded" />
                           ) : (
-                            <div className="text-2xl font-bold text-gray-900">{totalVotes}</div>
+                            <div className="text-2xl font-bold text-foreground">{totalVotes}</div>
                           )}
-                          <div className="text-xs text-gray-500">votes</div>
+                          <div className="text-xs text-muted-foreground">votes</div>
                         </div>
                       </div>
-                      <h3 className="font-semibold text-gray-900 mb-2 group-hover:text-green-600 transition-colors">
+                      <h3 className="font-semibold text-foreground mb-2 group-hover:text-green-600 transition-colors">
                         {board.name}
                       </h3>
-                      <p className="text-sm text-gray-600 mb-3">{board.description}</p>
-                      <div className="text-xs text-gray-500">
+                      <p className="text-sm text-muted-foreground mb-3">{board.description}</p>
+                      <div className="text-xs text-muted-foreground">
                         {loading ? (
                           <span className="inline-block h-3 w-12 animate-pulse bg-muted rounded" />
                         ) : (
@@ -527,16 +527,16 @@ export default function Ideas() {
           {/* ── Roadmap Tab ── */}
           {activeTab === "roadmap" && (
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 mb-6">Roadmap</h2>
+              <h2 className="text-lg font-semibold text-foreground mb-6">Roadmap</h2>
               <div className="grid gap-6 grid-cols-1 lg:grid-cols-3">
                 {/* Planned */}
                 <div>
-                  <div className="bg-gray-50 rounded-t-lg p-4 border-l-4 border-teal-500">
-                    <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <div className="bg-muted rounded-t-lg p-4 border-l-4 border-teal-500">
+                    <h3 className="font-semibold text-foreground flex items-center gap-2">
                       <Calendar className="h-5 w-5 text-teal-500" /> Planned
                     </h3>
                   </div>
-                  <div className="bg-white rounded-b-lg border border-gray-200 p-4 space-y-4">
+                  <div className="bg-card rounded-b-lg border border-border p-4 space-y-4">
                     {loading ? (
                       <SkeletonCard />
                     ) : roadmapIdeas.filter((i) => i.roadmap_status === "planned" || !i.roadmap_status).length === 0 ? (
@@ -545,7 +545,7 @@ export default function Ideas() {
                       roadmapIdeas
                         .filter((i) => i.roadmap_status === "planned" || !i.roadmap_status)
                         .map((item) => (
-                          <div key={item.id} className="border border-gray-200 rounded-lg p-4">
+                          <div key={item.id} className="border border-border rounded-lg p-4">
                             <div className="flex items-center gap-2 mb-2">
                               <Button
                                 variant={votedIds.has(item.id) ? "default" : "outline"}
@@ -557,12 +557,12 @@ export default function Ideas() {
                                 {voteCount(item)}
                               </Button>
                             </div>
-                            <h4 className="font-medium text-gray-900 mb-2">{item.title}</h4>
-                            <p className="text-sm text-gray-600 mb-3">{item.description}</p>
+                            <h4 className="font-medium text-foreground mb-2">{item.title}</h4>
+                            <p className="text-sm text-muted-foreground mb-3">{item.description}</p>
                             <div className="flex items-center justify-between">
                               <Badge variant="outline" className="text-xs">{getCategoryName(item.category)}</Badge>
                               {item.estimated_completion && (
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-muted-foreground">
                                   {new Date(item.estimated_completion).toLocaleDateString()}
                                 </span>
                               )}
@@ -575,12 +575,12 @@ export default function Ideas() {
 
                 {/* In Progress */}
                 <div>
-                  <div className="bg-gray-50 rounded-t-lg p-4 border-l-4 border-purple-500">
-                    <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <div className="bg-muted rounded-t-lg p-4 border-l-4 border-purple-500">
+                    <h3 className="font-semibold text-foreground flex items-center gap-2">
                       <Code className="h-5 w-5 text-purple-500" /> In Progress
                     </h3>
                   </div>
-                  <div className="bg-white rounded-b-lg border border-gray-200 p-4 space-y-4">
+                  <div className="bg-card rounded-b-lg border border-border p-4 space-y-4">
                     {loading ? (
                       <SkeletonCard />
                     ) : roadmapIdeas.filter((i) => i.roadmap_status === "in-progress").length === 0 ? (
@@ -589,7 +589,7 @@ export default function Ideas() {
                       roadmapIdeas
                         .filter((i) => i.roadmap_status === "in-progress")
                         .map((item) => (
-                          <div key={item.id} className="border border-gray-200 rounded-lg p-4">
+                          <div key={item.id} className="border border-border rounded-lg p-4">
                             <div className="flex items-center gap-2 mb-2">
                               <Button
                                 variant={votedIds.has(item.id) ? "default" : "outline"}
@@ -601,12 +601,12 @@ export default function Ideas() {
                                 {voteCount(item)}
                               </Button>
                             </div>
-                            <h4 className="font-medium text-gray-900 mb-2">{item.title}</h4>
-                            <p className="text-sm text-gray-600 mb-3">{item.description}</p>
+                            <h4 className="font-medium text-foreground mb-2">{item.title}</h4>
+                            <p className="text-sm text-muted-foreground mb-3">{item.description}</p>
                             <div className="flex items-center justify-between">
                               <Badge variant="outline" className="text-xs">{getCategoryName(item.category)}</Badge>
                               {item.estimated_completion && (
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-muted-foreground">
                                   {new Date(item.estimated_completion).toLocaleDateString()}
                                 </span>
                               )}
@@ -619,12 +619,12 @@ export default function Ideas() {
 
                 {/* Completed */}
                 <div>
-                  <div className="bg-gray-50 rounded-t-lg p-4 border-l-4 border-green-500">
-                    <h3 className="font-semibold text-gray-900 flex items-center gap-2">
+                  <div className="bg-muted rounded-t-lg p-4 border-l-4 border-green-500">
+                    <h3 className="font-semibold text-foreground flex items-center gap-2">
                       <CheckCircle className="h-5 w-5 text-green-500" /> Completed
                     </h3>
                   </div>
-                  <div className="bg-white rounded-b-lg border border-gray-200 p-4 space-y-4">
+                  <div className="bg-card rounded-b-lg border border-border p-4 space-y-4">
                     {loading ? (
                       <SkeletonCard />
                     ) : roadmapIdeas.filter((i) => i.roadmap_status === "completed").length === 0 ? (
@@ -633,7 +633,7 @@ export default function Ideas() {
                       roadmapIdeas
                         .filter((i) => i.roadmap_status === "completed")
                         .map((item) => (
-                          <div key={item.id} className="border border-gray-200 rounded-lg p-4">
+                          <div key={item.id} className="border border-border rounded-lg p-4">
                             <div className="flex items-center gap-2 mb-2">
                               <Button
                                 variant={votedIds.has(item.id) ? "default" : "outline"}
@@ -645,8 +645,8 @@ export default function Ideas() {
                                 {voteCount(item)}
                               </Button>
                             </div>
-                            <h4 className="font-medium text-gray-900 mb-2">{item.title}</h4>
-                            <p className="text-sm text-gray-600 mb-3">{item.description}</p>
+                            <h4 className="font-medium text-foreground mb-2">{item.title}</h4>
+                            <p className="text-sm text-muted-foreground mb-3">{item.description}</p>
                             <div className="flex items-center justify-between">
                               <Badge variant="outline" className="text-xs">{getCategoryName(item.category)}</Badge>
                               <span className="text-xs text-green-600 font-medium">✓ Completed</span>
@@ -665,7 +665,7 @@ export default function Ideas() {
             <div>
               <div className="flex items-center justify-between mb-6">
                 <div>
-                  <h2 className="text-lg font-semibold text-gray-900">
+                  <h2 className="text-lg font-semibold text-foreground">
                     {selectedCategory ? getCategoryName(selectedCategory) : "All Ideas"}
                   </h2>
                   {selectedCategory && (
@@ -677,7 +677,7 @@ export default function Ideas() {
                     </button>
                   )}
                 </div>
-                <span className="text-sm text-gray-500">{filteredIdeas.length} ideas</span>
+                <span className="text-sm text-muted-foreground">{filteredIdeas.length} ideas</span>
               </div>
 
               {loading ? (
@@ -685,7 +685,7 @@ export default function Ideas() {
                   {[...Array(4)].map((_, i) => <SkeletonCard key={i} />)}
                 </div>
               ) : filteredIdeas.length === 0 ? (
-                <div className="text-center py-16 text-gray-500">
+                <div className="text-center py-16 text-muted-foreground">
                   <MessageSquare className="h-12 w-12 mx-auto mb-4 opacity-30" />
                   <p className="font-medium">No ideas yet</p>
                   <p className="text-sm mt-1">Be the first to suggest a feature!</p>
@@ -698,7 +698,7 @@ export default function Ideas() {
                   {filteredIdeas.map((idea) => (
                     <div
                       key={idea.id}
-                      className="bg-white rounded-lg border border-gray-200 p-4 sm:p-6 hover:shadow-md transition-shadow"
+                      className="bg-card rounded-lg border border-border p-4 sm:p-6 hover:shadow-md transition-shadow"
                     >
                       <div className="flex flex-col sm:flex-row gap-4">
                         {/* Vote */}
@@ -718,17 +718,17 @@ export default function Ideas() {
                         <div className="flex-1 min-w-0">
                           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
                             <div className="min-w-0 flex-1">
-                              <h3 className="text-base sm:text-lg font-medium text-gray-900 mb-2">
+                              <h3 className="text-base sm:text-lg font-medium text-foreground mb-2">
                                 {idea.title}
                               </h3>
-                              <p className="text-gray-600 text-sm leading-relaxed">{idea.description}</p>
+                              <p className="text-muted-foreground text-sm leading-relaxed">{idea.description}</p>
                             </div>
                             <div className="flex-shrink-0">
                               {getStatusBadge(idea.status, idea.roadmap_status)}
                             </div>
                           </div>
 
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-gray-500">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-muted-foreground">
                             <div className="flex flex-wrap items-center gap-3">
                               <span className="flex items-center gap-1">
                                 <User className="h-3 w-3" />
@@ -760,13 +760,13 @@ export default function Ideas() {
           {/* ── Changelog Tab ── */}
           {activeTab === "changelog" && (
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 mb-6">Changelog</h2>
+              <h2 className="text-lg font-semibold text-foreground mb-6">Changelog</h2>
               {changelogLoading ? (
                 <div className="space-y-4">
                   {[...Array(3)].map((_, i) => <SkeletonCard key={i} />)}
                 </div>
               ) : changelog.length === 0 ? (
-                <div className="text-center py-16 text-gray-500">
+                <div className="text-center py-16 text-muted-foreground">
                   <FileText className="h-12 w-12 mx-auto mb-4 opacity-30" />
                   <p className="font-medium">No changelog entries yet</p>
                   <p className="text-sm mt-1">Updates will appear here as they are released.</p>
@@ -774,11 +774,11 @@ export default function Ideas() {
               ) : (
                 <div className="space-y-6">
                   {changelog.map((entry) => (
-                    <div key={entry.id} className="bg-white rounded-lg border border-gray-200 p-6">
+                    <div key={entry.id} className="bg-card rounded-lg border border-border p-6">
                       <div className="flex items-start justify-between mb-4">
                         <div>
                           <div className="flex items-center gap-3 mb-2">
-                            <h3 className="text-xl font-semibold text-gray-900">{entry.title}</h3>
+                            <h3 className="text-xl font-semibold text-foreground">{entry.title}</h3>
                             <Badge
                               variant={
                                 entry.type === "feature" ? "default"
@@ -792,12 +792,12 @@ export default function Ideas() {
                             </Badge>
                           </div>
                           {entry.description && (
-                            <p className="text-gray-600 mb-3">{entry.description}</p>
+                            <p className="text-muted-foreground mb-3">{entry.description}</p>
                           )}
                         </div>
                         <div className="text-right flex-shrink-0 ml-4">
-                          <div className="text-sm font-medium text-gray-900">v{entry.version}</div>
-                          <div className="text-xs text-gray-500">
+                          <div className="text-sm font-medium text-foreground">v{entry.version}</div>
+                          <div className="text-xs text-muted-foreground">
                             {new Date(entry.released_at).toLocaleDateString()}
                           </div>
                         </div>
@@ -805,7 +805,7 @@ export default function Ideas() {
                       {entry.items.length > 0 && (
                         <ul className="space-y-2">
                           {entry.items.map((item, idx) => (
-                            <li key={idx} className="flex items-start gap-2 text-sm text-gray-700">
+                            <li key={idx} className="flex items-start gap-2 text-sm text-foreground">
                               <div className="w-1.5 h-1.5 bg-green-500 rounded-full mt-2 flex-shrink-0" />
                               <span>{item}</span>
                             </li>

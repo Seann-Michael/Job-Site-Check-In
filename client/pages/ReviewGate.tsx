@@ -4,7 +4,6 @@ import { StarRating } from "@/components/StarRating";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { ExternalLink, Copy, CheckCircle, ArrowLeft, Eye } from "lucide-react";
 import { toast } from "sonner";
 import supabaseClient from "@/lib/supabaseClient";
@@ -75,7 +74,6 @@ interface ReviewRequest {
   customerName: string;
   projectName: string;
   projectDescription: string;
-  threshold: number;
   googleReviewUrl: string;
   businessCity: string;
   businessState: string;
@@ -103,13 +101,17 @@ export default function ReviewGate() {
   const [remoteRequestId, setRemoteRequestId] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [redirectToGoogle, setRedirectToGoogle] = useState(false);
+  const [sentToGoogle, setSentToGoogle] = useState(false);
   const [gateSettings, setGateSettings] = useState<{
     heading: string;
+    title: string;
+    description: string;
     thankYouMessage: string;
     buttonText: string;
   }>({
     heading: "How did we do?",
+    title: "",
+    description: "",
     thankYouMessage: "",
     buttonText: "Submit My Review",
   });
@@ -131,7 +133,6 @@ export default function ReviewGate() {
         customerName: customerName || "Valued Customer",
         projectName: projectName || saved.projectName || "",
         projectDescription: saved.projectDescription || "",
-        threshold: saved.reviewGateThreshold ?? 4,
         googleReviewUrl:
           saved.reviewGateGoogleUrl || saved.googleBusinessUrl || "",
         businessCity: saved.city || "",
@@ -144,6 +145,8 @@ export default function ReviewGate() {
 
       setGateSettings({
         heading: saved.reviewGateHeading || "How did we do?",
+        title: saved.reviewGateTitle || "",
+        description: saved.reviewGateDescription || "",
         thankYouMessage: saved.reviewGateThankYouMessage || "",
         buttonText: saved.reviewGateButtonText || "Submit My Review",
       });
@@ -238,11 +241,6 @@ export default function ReviewGate() {
     load();
   }, [id, isAdminPreview]);
 
-  const handleRatingChange = (newRating: number) => {
-    setRating(newRating);
-    setRedirectToGoogle(newRating >= (reviewRequest?.threshold || 4));
-  };
-
   const copyToClipboard = async (text: string) => {
     if (!text.trim()) return;
     try {
@@ -292,10 +290,10 @@ export default function ReviewGate() {
     void copyToClipboard(text);
     // Best-effort completion record — never blocks the customer's redirect
     void recordSubmission(text, true);
-    setTimeout(() => {
-      window.open(reviewRequest!.googleReviewUrl, "_blank");
-      setSubmitted(true);
-    }, 500);
+    // Opened inside the click itself: phones block a window opened later.
+    window.open(reviewRequest!.googleReviewUrl, "_blank", "noopener");
+    setSentToGoogle(true);
+    setSubmitted(true);
   };
 
   if (loading) {
@@ -334,16 +332,20 @@ export default function ReviewGate() {
           <h2 className="text-xl font-semibold text-blue-900 mb-2">
             Thank You!
           </h2>
-          {redirectToGoogle && reviewRequest.googleReviewUrl ? (
-            <div className="space-y-3">
-              <p className="text-blue-700">
-                You'll be redirected to Google to complete your review.
-              </p>
-              <Badge className="bg-blue-100 text-blue-700 gap-1">
-                <ExternalLink className="h-3 w-3" />
-                Redirecting to Google...
-              </Badge>
-            </div>
+          {sentToGoogle ? (
+            <p className="text-blue-700">
+              Finish your review in the Google tab that just opened. If it
+              didn't open,{" "}
+              <a
+                href={reviewRequest.googleReviewUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium underline"
+              >
+                open Google here
+              </a>
+              .
+            </p>
           ) : (
             <p className="text-blue-700">
               {gateSettings.thankYouMessage ||
@@ -413,6 +415,12 @@ export default function ReviewGate() {
         {/* Main Question Heading */}
         <div className="text-center mb-8">
           <h2 className="text-3xl font-bold text-blue-900">{gateSettings.heading}</h2>
+          {gateSettings.title && (
+            <p className="mt-2 text-lg font-medium text-blue-900">{gateSettings.title}</p>
+          )}
+          {gateSettings.description && (
+            <p className="mt-1 text-gray-600">{gateSettings.description}</p>
+          )}
         </div>
 
         {/* Business Owner Video / Custom Iframe */}
@@ -458,7 +466,7 @@ export default function ReviewGate() {
               </div>
               <StarRating
                 rating={rating}
-                onRatingChange={handleRatingChange}
+                onRatingChange={setRating}
                 size="lg"
                 className="justify-center mb-4"
               />
@@ -499,26 +507,35 @@ export default function ReviewGate() {
               </div>
             )}
 
-            {rating > 0 &&
-              (redirectToGoogle && reviewRequest.googleReviewUrl ? (
-                <Button
-                  onClick={() => handleGoogleRedirect(reviewText)}
-                  disabled={isSubmitting}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white shadow-md"
-                >
-                  <Copy className="h-4 w-4 mr-2" />
-                  Copy My Review & Continue to Google
-                  <ExternalLink className="h-4 w-4 ml-2" />
-                </Button>
-              ) : (
+            {/* Google and the FTC both bar steering customers by how they rated,
+                so every rating is offered the same two choices. */}
+            {rating > 0 && (
+              <div className="space-y-3">
+                {reviewRequest.googleReviewUrl && (
+                  <Button
+                    onClick={() => handleGoogleRedirect(reviewText)}
+                    disabled={isSubmitting}
+                    className="w-full h-auto min-h-10 whitespace-normal bg-blue-600 hover:bg-blue-700 text-white shadow-md"
+                  >
+                    <Copy className="h-4 w-4 mr-2 shrink-0" />
+                    Copy My Review & Continue to Google
+                    <ExternalLink className="h-4 w-4 ml-2 shrink-0" />
+                  </Button>
+                )}
                 <Button
                   onClick={handleSubmitFeedback}
                   disabled={isSubmitting}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white shadow-md"
+                  variant={reviewRequest.googleReviewUrl ? "outline" : "default"}
+                  className={
+                    reviewRequest.googleReviewUrl
+                      ? "w-full border-blue-200 bg-white text-blue-900 hover:bg-blue-50 hover:text-blue-900"
+                      : "w-full bg-blue-600 hover:bg-blue-700 text-white shadow-md"
+                  }
                 >
                   {isSubmitting ? "Submitting..." : gateSettings.buttonText}
                 </Button>
-              ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

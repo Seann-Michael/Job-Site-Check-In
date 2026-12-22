@@ -476,14 +476,14 @@ export default function SuperAdminLeads() {
                   <div>
                     <Label>Category</Label>
                     <Select
-                      value={filters.gmb_category || ''}
-                      onValueChange={(value) => setFilters({...filters, gmb_category: value})}
+                      value={filters.gmb_category || 'all'}
+                      onValueChange={(value) => setFilters({...filters, gmb_category: value === 'all' ? '' : value})}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="All categories" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">All categories</SelectItem>
+                        <SelectItem value="all">All categories</SelectItem>
                         {GMB_CATEGORIES.map((category) => (
                           <SelectItem key={category} value={category}>
                             {category}
@@ -495,14 +495,14 @@ export default function SuperAdminLeads() {
                   <div>
                     <Label>Lead Quality</Label>
                     <Select
-                      value={filters.lead_quality?.[0] || ''}
-                      onValueChange={(value) => setFilters({...filters, lead_quality: value ? [value] : undefined})}
+                      value={filters.lead_quality?.[0] || 'all'}
+                      onValueChange={(value) => setFilters({...filters, lead_quality: value === 'all' ? undefined : [value]})}
                     >
                       <SelectTrigger>
                         <SelectValue placeholder="All qualities" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">All qualities</SelectItem>
+                        <SelectItem value="all">All qualities</SelectItem>
                         {LEAD_QUALITY_OPTIONS.map((option) => (
                           <SelectItem key={option.value} value={option.value}>
                             {option.label}
@@ -660,7 +660,7 @@ export default function SuperAdminLeads() {
                       <TableCell>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="sm">
+                            <Button aria-label="More actions" variant="ghost" size="sm">
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>

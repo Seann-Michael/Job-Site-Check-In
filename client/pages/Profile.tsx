@@ -330,7 +330,7 @@ export default function Profile() {
                   <Label htmlFor="role">Role</Label>
                   <Input
                     id="role"
-                    value={profileData.role}
+                    value={profileData.role.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
                     readOnly
                     className="bg-muted"
                   />

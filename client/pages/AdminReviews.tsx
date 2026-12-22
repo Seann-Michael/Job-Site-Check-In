@@ -1,3 +1,4 @@
+import { sendReviewRequest, type ReviewRequestDetails } from "@/lib/reviewRequests";
 import { useMyRole } from "@/hooks/useMyRole";
 import React, { useState, useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -58,7 +59,6 @@ import { useNavigate } from "react-router-dom";
 import { formatTableDate } from "@/lib/dateUtils";
 import { supabase } from "@/lib/dataService";
 import { workspaceService } from "@/lib/workspaceService";
-import { apiFetch, isApiError } from "@/lib/api";
 import { ReviewRequest } from "@/components/ReviewRequest";
 import { ReviewAnalyticsSection } from "@/components/ReviewAnalyticsSection";
 
@@ -353,7 +353,7 @@ function ReviewDataTable({
                           <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-8 w-8">
+                                <Button aria-label="More actions" variant="ghost" size="icon" className="h-8 w-8">
                                   <MoreVertical className="h-4 w-4" />
                                 </Button>
                               </DropdownMenuTrigger>
@@ -639,6 +639,8 @@ export default function AdminReviews() {
       averageRating: avgRating,
       googleRedirects,
       sentThisMonth: allRequests.filter((r) => {
+        // Rows get a sent date when they are created, sent or not.
+        if (r.status === "scheduled") return false;
         const d = r.sentAt ? new Date(r.sentAt) : null;
         return d != null && !Number.isNaN(d.getTime()) && d >= monthStart;
       }).length,
@@ -655,154 +657,15 @@ export default function AdminReviews() {
   const handleSendReviewRequest = async (
     method: "sms" | "email" | "both",
     message: string,
-    details: {
-      customerName: string;
-      customerPhone: string;
-      customerEmail: string;
-      projectName: string;
-    },
+    details: ReviewRequestDetails,
   ) => {
     // Rows with status "completed" come from the reviews table, not
-    // review_requests — resending one creates a fresh request row instead.
-    const isExistingRequest =
-      activeRequest !== null && activeRequest.status !== "completed";
-    let requestId = isExistingRequest ? activeRequest.id : null;
-
-    if (isExistingRequest) {
-      // Re-queue an expired row so it leaves Past on every client. It does NOT
-      // become "sent": handing the message to the operator's messaging app is
-      // not a delivery this app can confirm.
-      if (activeRequest.status === "expired") {
-        const { error } = await supabase
-          .from("review_requests")
-          .update({
-            status: "scheduled",
-            scheduled_for: new Date().toISOString(),
-          })
-          .eq("id", activeRequest.id);
-        if (error) {
-          toast.error(`Could not update the review request: ${error.message}`);
-          return;
-        }
-      }
-    } else {
-      // New request: create the shared review_requests row so the review gate
-      // can resolve the link and the mobile app sees the same request.
-      // Wait for workspace init before stamping business_id — on a cold load
-      // the synchronous getter is still null, and a NULL-stamped row is
-      // invisible to mobile's scoped fetch and gives the review gate no
-      // branding for the link that's about to reach a customer. Fail closed
-      // if there's genuinely no workspace rather than writing that row.
-      const { currentBusinessId } = await workspaceService.whenReady();
-      if (!currentBusinessId) {
-        toast.error(
-          "No active business workspace — the review request can't be saved. Reload the page and try again.",
-        );
-        return;
-      }
-      // Status is "scheduled", not "sent": all this flow does is hand the
-      // message to the operator's own SMS/mail app (a no-op on desktop).
-      // Nothing here can confirm a delivery, so the row must not claim one —
-      // "sent" is reserved for requests an actual sender (e.g. the Twilio
-      // route) delivered. The CHECK constraint allows only
-      // sent/viewed/scheduled/expired, and "scheduled" is the honest one.
-      const { data, error } = await supabase
-        .from("review_requests")
-        .insert({
-          customer_name: details.customerName,
-          customer_phone: details.customerPhone,
-          project_name: details.projectName || "Project",
-          status: "scheduled",
-          scheduled_for: new Date().toISOString(),
-          business_id: currentBusinessId,
-        })
-        .select("id")
-        .single();
-      if (error || !data?.id) {
-        toast.error(
-          `Could not save the review request: ${error?.message ?? "no id returned"}`,
-        );
-        return;
-      }
-      requestId = String(data.id);
-    }
-
-    // Make sure the delivered message carries the real review link
-    const reviewLink = `${window.location.origin}/review/${requestId}`;
-    let finalMessage = message;
-    if (!finalMessage.includes(reviewLink)) {
-      finalMessage = finalMessage.includes("[review link]")
-        ? finalMessage.replace("[review link]", reviewLink)
-        : `${finalMessage} ${reviewLink}`;
-    }
-
-    // ── SMS: actually send it ────────────────────────────────────────────
-    // This used to open `sms:` in the operator's own messaging app, which does
-    // nothing at all on a desktop browser — so "send a review request" quietly
-    // did not. The Twilio sender on the server has always worked; only the
-    // mobile app was calling it. Now the web does too.
-    let smsSent = false;
-    let smsProblem: string | null = null;
-
-    if (method === "sms" || method === "both") {
-      const { currentBusinessId } = await workspaceService.whenReady();
-      try {
-        const res = await apiFetch<{ success?: boolean; error?: string; reason?: string }>(
-          "/api/twilio/review-request",
-          {
-            method: "POST",
-            body: {
-              to: details.customerPhone,
-              businessName:
-                workspaceService.getCurrentBusinessName() || "us",
-              customerName: details.customerName,
-              projectName: details.projectName || "Project",
-              reviewLink,
-              businessId: currentBusinessId,
-              requestId,
-            },
-          },
-        );
-        smsSent = res?.success === true;
-        if (!smsSent) smsProblem = res?.error ?? "The message was not sent.";
-      } catch (err) {
-        // apiFetch throws ApiError on a non-2xx, carrying the JSON body in
-        // `details`. The opt-out case is the one worth naming, because it is
-        // the customer's decision rather than a fault to retry.
-        const details_ = isApiError(err) ? (err.details as { reason?: string; error?: string } | null) : null;
-        const reason = details_?.reason;
-        smsProblem =
-          reason === "opted_out"
-            ? "That number replied STOP, so no further messages can be sent to it."
-            : reason === "not_configured"
-              ? "SMS isn't configured yet — add your Twilio credentials in Settings."
-              : (details_?.error ??
-                (err instanceof Error ? err.message : "The message could not be sent."));
-      }
-    }
-
-    // ── Email: still a hand-off ──────────────────────────────────────────
-    // There is no configured email sender in this product yet, so this opens
-    // the operator's mail client. Said plainly rather than implied.
-    let emailHandedOff = false;
-    if (method === "email" || method === "both") {
-      const subject = `Review Request for ${details.projectName || "your project"}`;
-      const emailUrl = `mailto:${details.customerEmail}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(finalMessage)}`;
-      window.open(emailUrl);
-      emailHandedOff = true;
-    }
-
-    if (smsProblem) {
-      toast.error(smsProblem);
-    } else if (smsSent && emailHandedOff) {
-      toast.success("Text sent. Finish the email in the mail app that just opened.");
-    } else if (smsSent) {
-      toast.success("Review request sent.");
-    } else if (emailHandedOff) {
-      toast.success(
-        "Request saved — finish sending the email in the mail app that just opened.",
-      );
-    }
+    // review_requests, so resending one creates a fresh request.
+    const existing =
+      activeRequest && activeRequest.status !== "completed" ? activeRequest : null;
+    const outcome = await sendReviewRequest(method, message, details, existing);
+    if (outcome.ok) toast.success(outcome.message);
+    else toast.error(outcome.message);
     setShowReviewRequest(false);
     setActiveRequest(null);
     loadReviewData();
@@ -931,7 +794,7 @@ export default function AdminReviews() {
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="icon" className="shrink-0">
+                <Button aria-label="More actions" variant="outline" size="icon" className="shrink-0">
                   <MoreVertical className="h-4 w-4" />
                 </Button>
               </DropdownMenuTrigger>
@@ -969,7 +832,7 @@ export default function AdminReviews() {
                 <SelectItem value="all">All Time</SelectItem>
               </SelectContent>
             </Select>
-            <Button
+            <Button aria-label="Refresh"
               variant="outline"
               size="icon"
               className="h-8 w-8"

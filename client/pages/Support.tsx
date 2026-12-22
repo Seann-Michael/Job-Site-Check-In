@@ -53,7 +53,6 @@ import {
   Eye,
   MessageCircle,
   Paperclip,
-  Activity,
   FileText,
   RefreshCw,
   Users,
@@ -425,7 +424,7 @@ export default function Support() {
 
   return (
     <LayoutComponent>
-      <div className="space-y-6">
+      <div className="space-y-6 p-4 md:p-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
@@ -444,61 +443,6 @@ export default function Support() {
               Create Ticket
             </Button>
           </div>
-        </div>
-
-        {/* Quick Access Dashboard */}
-        <div className="grid gap-4 md:grid-cols-3">
-          <Card className="cursor-pointer hover:shadow-md transition-shadow">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-yellow-100 rounded-lg">
-                  <Activity className="h-5 w-5 text-yellow-600" />
-                </div>
-                <div>
-                  <div className="font-semibold text-yellow-800">
-                    12 Warnings
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    System Errors
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="cursor-pointer hover:shadow-md transition-shadow">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-blue-100 rounded-lg">
-                  <MessageSquare className="h-5 w-5 text-blue-600" />
-                </div>
-                <div>
-                  <div className="font-semibold text-blue-800">
-                    {tickets.length} Open
-                  </div>
-                  <div className="text-sm text-muted-foreground">
-                    Support Tickets
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="cursor-pointer hover:shadow-md transition-shadow">
-            <CardContent className="p-4">
-              <div className="flex items-center gap-3">
-                <div className="p-2 bg-green-100 rounded-lg">
-                  <CheckCircle className="h-5 w-5 text-green-600" />
-                </div>
-                <div>
-                  <div className="font-semibold text-green-800">System OK</div>
-                  <div className="text-sm text-muted-foreground">
-                    Overall Status
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
         </div>
 
         {/* Create Ticket Form */}
@@ -717,7 +661,7 @@ export default function Support() {
                         <TableCell onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" className="h-8 w-8 p-0">
+                              <Button aria-label="More actions" variant="ghost" className="h-8 w-8 p-0">
                                 <MoreVertical className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>

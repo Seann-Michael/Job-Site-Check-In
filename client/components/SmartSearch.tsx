@@ -429,7 +429,12 @@ export function HeaderSearch() {
         <Input
           placeholder="Search jobs, clients..."
           value={query}
+          aria-label="Search jobs and clients"
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !searching && results[0]) handleSelect(results[0]);
+            if (e.key === "Escape") setShowResults(false);
+          }}
           onFocus={() => query && setShowResults(true)}
           onBlur={() => setTimeout(() => setShowResults(false), 200)}
           className="pl-9 h-9"

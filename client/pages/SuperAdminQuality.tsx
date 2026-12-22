@@ -540,7 +540,7 @@ export default function SuperAdminQuality() {
               <Card>
                 <CardHeader>
                   <CardTitle>Platform Data Summary</CardTitle>
-                  <CardDescription>Live record counts from Supabase</CardDescription>
+                  <CardDescription>Live record counts</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
@@ -902,7 +902,7 @@ export default function SuperAdminQuality() {
               <CardHeader className="flex flex-row items-center justify-between">
                 <div>
                   <CardTitle>Database Health Checks</CardTitle>
-                  <CardDescription>Live response times measured against Supabase tables</CardDescription>
+                  <CardDescription>Live response times measured against database tables</CardDescription>
                 </div>
                 <Button
                   variant="outline"

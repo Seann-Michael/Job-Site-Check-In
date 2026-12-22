@@ -96,26 +96,34 @@ export const AI_UNAVAILABLE_MESSAGE = "AI features aren't configured";
  * should check `isApiError(e) && e.isUnavailable` to show AI_UNAVAILABLE_MESSAGE.
  */
 export const aiApi = {
-  enhanceDescription: (text: string, context?: string) =>
-    apiFetch<{ text: string }>("/api/ai/enhance-description", {
+  enhanceDescription: async (
+    description: string,
+    context: { industry?: string; city?: string } = {},
+  ) => {
+    const res = await apiFetch<{ description: string }>("/api/ai/enhance-description", {
       method: "POST",
-      body: { text, context },
-    }),
-  generateKeywords: (text: string, location?: string, count?: number) =>
+      body: { description, ...context },
+    });
+    return { text: res.description };
+  },
+  generateKeywords: (description: string, city?: string, count?: number) =>
     apiFetch<{ keywords: string[] }>("/api/ai/generate-keywords", {
       method: "POST",
-      body: { text, location, count },
+      body: { description, city, count },
     }),
-  altText: (imageUrl: string) =>
+  /** `image` is a data URL; the server refuses anything but http(s) as imageUrl. */
+  altText: (image: string) =>
     apiFetch<{ altText: string }>("/api/ai/alt-text", {
       method: "POST",
-      body: { imageUrl },
+      body: image.startsWith("data:") ? { imageBase64: image } : { imageUrl: image },
     }),
-  serviceDescription: (serviceName: string, businessName?: string, location?: string) =>
-    apiFetch<{ text: string }>("/api/ai/service-description", {
+  serviceDescription: async (serviceName: string, businessName?: string, city?: string) => {
+    const res = await apiFetch<{ description: string }>("/api/ai/service-description", {
       method: "POST",
-      body: { serviceName, businessName, location },
-    }),
+      body: { serviceName, businessName, city },
+    });
+    return { text: res.description };
+  },
   rewrite: (text: string, tone?: string) =>
     apiFetch<{ text: string }>("/api/ai/rewrite", {
       method: "POST",

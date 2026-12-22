@@ -56,7 +56,7 @@ import {
 } from "@/components/ui/table";
 import { toast } from "sonner";
 import { getCurrentUser, isSuperAdmin } from "@/lib/auth";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import supabaseClient from "@/lib/supabaseClient";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -107,6 +107,21 @@ const CATEGORIES = [
   { id: "general",         name: "General",                 description: "General guidance and tips",                               icon: FileText },
 ];
 
+/** The article is public, so signed-out visitors get no app menu. */
+function SignedOutLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-background">
+      <header className="flex items-center justify-between border-b px-4 py-3">
+        <span className="font-bold">Local SEO Ranker</span>
+        <Link to="/login" className="text-sm font-medium text-primary hover:underline">
+          Sign in
+        </Link>
+      </header>
+      <main className="mx-auto max-w-6xl">{children}</main>
+    </div>
+  );
+}
+
 // ── Component ──────────────────────────────────────────────────────────────────
 export default function KnowledgeBase() {
   const currentUserEmail = getCurrentUser()?.email ?? "";
@@ -119,7 +134,9 @@ export default function KnowledgeBase() {
     ? SuperAdminLayout
     : location.pathname.startsWith("/agency")
     ? AgencyAdminLayout
-    : AppLayout;
+    : currentUser
+    ? AppLayout
+    : SignedOutLayout;
 
   // Data state
   const [articles, setArticles] = useState<HelpArticle[]>([]);

@@ -310,8 +310,7 @@ export const AddressAutocomplete: React.FC<AddressAutocompleteProps> = ({
                 Address autocomplete disabled
               </Badge>
               <p className="text-xs text-muted-foreground">
-                To enable autocomplete: Go to Super Admin ��� API → Third-Party
-                APIs → Configure Google Maps API key
+                Type the full address instead.
               </p>
             </div>
           )}

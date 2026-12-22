@@ -451,24 +451,19 @@ export class DataService {
     }
   }
 
+  /** The job, or null when it does not exist. Throws when it could not be read. */
   async getProject(id: string): Promise<Project | null> {
-    try {
-
-      const { data, error } = await supabase
-        .from("jobs")
-        .select("*")
-        .eq("id", id)
-        .single();
-
-      if (error) {
-        if (error.code === "PGRST116") return null; // Not found
-        throw error;
-      }
-      return data;
-    } catch (error) {
-      console.error("Error fetching project:", error);
-      return null;
+    const { data, error } = await supabase
+      .from("jobs")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) {
+      // 22P02: the id in the address bar is not a uuid, so no such job.
+      if (error.code === "22P02") return null;
+      throw new Error(error.message);
     }
+    return data;
   }
 
   async createProject(project: Partial<Project>): Promise<Project> {
@@ -547,18 +542,30 @@ export class DataService {
   }
 
   async deleteProject(id: string): Promise<void> {
-    try {
-
-      const { error } = await supabase.from("jobs").delete().eq("id", id);
-
-      if (error) {
-        console.error("Supabase delete error:", error);
-        throw new Error(`Failed to delete project: ${error.message}`);
-      }
-    } catch (error) {
-      console.error("Error in deleteProject:", error);
-      throw error;
+    const [media, documents] = await Promise.all([
+      supabase.from("job_media").select("file_path, metadata").eq("job_id", id),
+      supabase.from("job_documents").select("file_path").eq("job_id", id),
+    ]);
+    if (media.error || documents.error) {
+      throw new Error("Could not read this job's files, so nothing was deleted.");
     }
+    const keys = [
+      ...(media.data ?? []).flatMap((m) => this.mediaObjectKeys(m.file_path, m.metadata)),
+      ...(documents.data ?? []).map((d) => this.mediaStorageKey(d.file_path)),
+    ].filter((key): key is string => !!key);
+    // Storage rules allow a job's files to be removed only while the job
+    // exists, so the files go first.
+    await this.removeStorageObjects(keys);
+
+    const { error } = await supabase.from("jobs").delete().eq("id", id);
+    if (error) throw new Error(`Failed to delete job: ${error.message}`);
+  }
+
+  /** Best effort: a leftover file is logged, not shown as a failed delete. */
+  private async removeStorageObjects(keys: string[]): Promise<void> {
+    if (!keys.length) return;
+    const { error } = await supabase.storage.from("media").remove(keys);
+    if (error) console.warn("Could not remove stored files", keys, error);
   }
 
   // Project Task methods
@@ -1084,13 +1091,15 @@ export class DataService {
   }
 
   async deleteProjectDocument(id: string): Promise<void> {
-
-    const { error } = await supabase
+    const { data: row } = await supabase
       .from("job_documents")
-      .delete()
-      .eq("id", id);
-
+      .select("file_path")
+      .eq("id", id)
+      .maybeSingle();
+    const { error } = await supabase.from("job_documents").delete().eq("id", id);
     if (error) throw error;
+    const key = this.mediaStorageKey(row?.file_path);
+    if (key) await this.removeStorageObjects([key]);
   }
 
   // Review methods

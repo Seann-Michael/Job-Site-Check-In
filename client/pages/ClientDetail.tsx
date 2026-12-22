@@ -665,7 +665,7 @@ export default function ClientDetail() {
       <div className="p-4 sm:p-6 space-y-6">
         {/* Back + Header */}
         <div className="flex items-center gap-3">
-          <Button
+          <Button aria-label="Go back"
             variant="ghost"
             size="icon"
             onClick={() => navigate("/admin/clients")}
@@ -753,7 +753,7 @@ export default function ClientDetail() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <InlineField field="business_name" label="Business Name" value={client.business_name} icon={Building2} placeholder="Add business name" {...inlineFieldProps} />
-                <div className="flex gap-2 items-start">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
                   <div className="flex-1 min-w-0">
                     <InlineField field="first_name" label="First Name" value={client.first_name} icon={User} placeholder="First name" {...inlineFieldProps} />
                   </div>
@@ -808,6 +808,11 @@ export default function ClientDetail() {
                   </div>
                 </div>
 
+                {/* Note saved on the client itself: Add Client form or CSV import */}
+                {client.notes && (
+                  <p className="border-t pt-3 text-sm whitespace-pre-wrap">{client.notes}</p>
+                )}
+
                 {/* Notes feed */}
                 {clientNotes.length > 0 && (
                   <div className="space-y-3 pt-2 border-t">
@@ -843,7 +848,7 @@ export default function ClientDetail() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive flex-shrink-0"
+                              className="h-7 w-7 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity text-muted-foreground hover:text-destructive flex-shrink-0"
                               onClick={() => deleteNote(note.id)}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -855,7 +860,7 @@ export default function ClientDetail() {
                   </div>
                 )}
 
-                {clientNotes.length === 0 && (
+                {clientNotes.length === 0 && !client.notes && (
                   <div className="text-center py-6 text-muted-foreground">
                     <MessageSquare className="h-8 w-8 mx-auto mb-2 opacity-30" />
                     <p className="text-sm">No notes yet. Add the first one above.</p>
@@ -1282,7 +1287,7 @@ export default function ClientDetail() {
                 address: client?.address,
               }}
               maxFiles={20}
-              maxFileSize={100}
+              maxFileSize={50}
               context={{ type: "project", isPublic: true }}
             />
           )}

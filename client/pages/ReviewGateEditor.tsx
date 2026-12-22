@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Slider } from "@/components/ui/slider";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -133,8 +132,8 @@ function VideoUploader({
       toast.error("Please select a video file (MP4, WebM, or MOV)");
       return;
     }
-    if (file.size > 100 * 1024 * 1024) {
-      toast.error("File must be under 100 MB");
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error("File must be under 25 MB");
       return;
     }
 
@@ -217,7 +216,7 @@ function VideoUploader({
               {uploading ? "Uploading…" : "Click or drag a video file here"}
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              MP4, WebM, MOV · max 100 MB
+              MP4, WebM, MOV · max 25 MB
             </p>
           </div>
         </div>
@@ -242,7 +241,6 @@ interface ReviewGateSettings {
   reviewGateHeading: string;
   projectName: string;
   projectDescription: string;
-  reviewGateThreshold: number;
   reviewGateSeoKeywords: string;
   serviceCategory: string;
   reviewGateVideoUrl: string;
@@ -261,7 +259,6 @@ const DEFAULTS: ReviewGateSettings = {
   reviewGateHeading: "How did we do?",
   projectName: "",
   projectDescription: "",
-  reviewGateThreshold: 4,
   reviewGateSeoKeywords: "",
   serviceCategory: "",
   reviewGateVideoUrl: "",
@@ -274,8 +271,6 @@ const DEFAULTS: ReviewGateSettings = {
 function ReviewGatePreview({ s }: { s: ReviewGateSettings }) {
   const [previewRating, setPreviewRating] = useState(0);
   const [previewText, setPreviewText] = useState("");
-
-  const isHighRating = previewRating >= s.reviewGateThreshold && !!s.googleReviewUrl;
 
   return (
     <div className="min-h-full bg-gradient-to-br from-slate-50 to-blue-50 p-4">
@@ -378,20 +373,25 @@ function ReviewGatePreview({ s }: { s: ReviewGateSettings }) {
               </div>
             )}
 
-            {/* High-rating action */}
-            {isHighRating && previewText.trim() && (
-              <button className="w-full bg-blue-600 text-white text-xs py-2 rounded-lg font-medium flex items-center justify-center gap-1.5">
-                <Copy className="h-3.5 w-3.5" />
-                Copy My Review &amp; Continue to Google
-                <ExternalLink className="h-3.5 w-3.5" />
-              </button>
-            )}
-
-            {/* Low-rating submit */}
-            {previewRating > 0 && !isHighRating && (
-              <button className="w-full bg-blue-600 text-white text-sm py-2.5 rounded-lg font-medium">
-                {s.reviewGateButtonText || "Submit My Review"}
-              </button>
+            {previewRating > 0 && (
+              <div className="space-y-2">
+                {s.googleReviewUrl && (
+                  <button className="w-full bg-blue-600 text-white text-xs py-2 rounded-lg font-medium flex items-center justify-center gap-1.5">
+                    <Copy className="h-3.5 w-3.5" />
+                    Copy My Review &amp; Continue to Google
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                <button
+                  className={
+                    s.googleReviewUrl
+                      ? "w-full border border-blue-200 text-blue-900 text-sm py-2.5 rounded-lg font-medium"
+                      : "w-full bg-blue-600 text-white text-sm py-2.5 rounded-lg font-medium"
+                  }
+                >
+                  {s.reviewGateButtonText || "Submit My Review"}
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -403,13 +403,6 @@ function ReviewGatePreview({ s }: { s: ReviewGateSettings }) {
           </p>
         )}
 
-        {/* Threshold indicator */}
-        <div className="mt-4 flex items-center justify-center gap-1.5">
-          <p className="text-xs text-gray-400">
-            {s.reviewGateThreshold}+ stars → redirects to Google ·{" "}
-            below → captures feedback internally
-          </p>
-        </div>
       </div>
     </div>
   );
@@ -458,10 +451,13 @@ function Field({
   hint?: string;
   children: React.ReactNode;
 }) {
+  const id = React.useId();
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-medium">{label}</Label>
-      {children}
+      <Label htmlFor={id} className="text-xs font-medium">{label}</Label>
+      {React.isValidElement<{ id?: string }>(children)
+        ? React.cloneElement(children, { id })
+        : children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -500,7 +496,6 @@ export default function ReviewGateEditor() {
         reviewGateHeading: s.reviewGateHeading || DEFAULTS.reviewGateHeading,
         projectName: s.projectName || DEFAULTS.projectName,
         projectDescription: s.projectDescription || DEFAULTS.projectDescription,
-        reviewGateThreshold: s.reviewGateThreshold ?? DEFAULTS.reviewGateThreshold,
         reviewGateSeoKeywords: s.reviewGateSeoKeywords || DEFAULTS.reviewGateSeoKeywords,
         serviceCategory: s.businessTypes?.[0] || s.serviceCategory || DEFAULTS.serviceCategory,
         reviewGateVideoUrl: s.reviewGateVideoUrl || DEFAULTS.reviewGateVideoUrl,
@@ -569,7 +564,6 @@ export default function ReviewGateEditor() {
         reviewGateHeading: settings.reviewGateHeading,
         projectName: settings.projectName,
         projectDescription: settings.projectDescription,
-        reviewGateThreshold: settings.reviewGateThreshold,
         reviewGateSeoKeywords: settings.reviewGateSeoKeywords,
         serviceCategory: settings.serviceCategory,
         reviewGateVideoUrl: settings.reviewGateVideoUrl,
@@ -614,14 +608,14 @@ export default function ReviewGateEditor() {
       address: prev.address,
     }));
     setHasChanges(true);
-    toast.info("Review gate fields cleared — click Save to apply.");
+    toast.info("Review page fields cleared — click Save to apply.");
   };
 
   return (
     <AppLayout>
       {/* Top bar */}
       <div className="border-b bg-background sticky top-0 z-10">
-        <div className="flex items-center justify-between px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-3">
             <div>
               <h1 className="font-semibold text-base">Review Gate Editor</h1>
@@ -672,7 +666,7 @@ export default function ReviewGateEditor() {
       )}
 
       {/* Split layout */}
-      <div className="flex h-[calc(100vh-8rem)] overflow-hidden relative">
+      <div className="flex flex-col md:flex-row md:h-[calc(100vh-8rem)] md:overflow-hidden relative">
         {loading && (
           <div className="absolute inset-0 z-20 flex items-center justify-center bg-background/70">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" />
@@ -680,7 +674,7 @@ export default function ReviewGateEditor() {
         )}
 
         {/* ── LEFT PANEL: Editor ── */}
-        <div className="w-[380px] flex-shrink-0 border-r overflow-y-auto bg-background">
+        <div className="w-full md:w-[380px] flex-shrink-0 border-b md:border-b-0 md:border-r md:overflow-y-auto bg-background">
           <div className="p-5 space-y-7">
 
             {/* Business Details */}
@@ -757,7 +751,7 @@ export default function ReviewGateEditor() {
                 </Field>
                 <Field
                   label="Submit Button Text"
-                  hint="Button shown for low-rating (private) submissions"
+                  hint="Button that sends the feedback to you privately"
                 >
                   <Input
                     value={settings.reviewGateButtonText}
@@ -767,7 +761,7 @@ export default function ReviewGateEditor() {
                 </Field>
                 <Field
                   label="Thank You Message"
-                  hint="Shown after a low-rating feedback is submitted (optional)"
+                  hint="Shown after private feedback is submitted (optional)"
                 >
                   <Textarea
                     value={settings.reviewGateThankYouMessage}
@@ -785,30 +779,7 @@ export default function ReviewGateEditor() {
             <div>
               <SectionHeader icon={Star} title="Review Settings" />
               <div className="space-y-5">
-                <Field
-                  label={`Star Threshold: ${settings.reviewGateThreshold} stars`}
-                  hint={`${settings.reviewGateThreshold}+ stars → redirect to Google · below → capture feedback privately`}
-                >
-                  <div className="pt-1 pb-2">
-                    <Slider
-                      min={1}
-                      max={5}
-                      step={1}
-                      value={[settings.reviewGateThreshold]}
-                      onValueChange={([v]) => update("reviewGateThreshold", v)}
-                      className="w-full"
-                    />
-                    <div className="flex justify-between text-xs text-muted-foreground mt-1">
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <span key={n} className={n === settings.reviewGateThreshold ? "font-semibold text-primary" : ""}>
-                          {n}★
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </Field>
-
-                <Field label="Google Review URL" hint="Customers with high ratings are sent here">
+                <Field label="Google Review URL" hint="Every customer is offered this link, whatever they rate you">
                   <Input
                     value={settings.googleReviewUrl}
                     onChange={(e) => update("googleReviewUrl", e.target.value)}

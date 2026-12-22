@@ -22,26 +22,40 @@ export const StarRating: React.FC<StarRatingProps> = ({
     lg: "h-8 w-8",
   };
 
-  const handleStarClick = (starRating: number) => {
-    if (!readonly) {
-      onRatingChange(starRating);
-    }
-  };
+  const starClass = (star: number) =>
+    `${sizeClasses[size]} transition-colors ${
+      star <= rating
+        ? "fill-yellow-400 text-yellow-400"
+        : `text-gray-300 ${readonly ? "" : "hover:text-yellow-300"}`
+    }`;
+
+  if (readonly) {
+    return (
+      <div
+        role="img"
+        aria-label={`${rating} out of 5 stars`}
+        className={`flex gap-1 ${className}`}
+      >
+        {[1, 2, 3, 4, 5].map((star) => (
+          <Star key={star} aria-hidden className={starClass(star)} />
+        ))}
+      </div>
+    );
+  }
 
   return (
-    <div className={`flex gap-1 ${className}`}>
+    <div role="group" aria-label="Star rating" className={`flex gap-1 ${className}`}>
       {[1, 2, 3, 4, 5].map((star) => (
-        <Star
+        <button
           key={star}
-          className={`${sizeClasses[size]} ${
-            readonly ? "cursor-default" : "cursor-pointer"
-          } transition-colors ${
-            star <= rating
-              ? "fill-yellow-400 text-yellow-400"
-              : "text-gray-300 hover:text-yellow-300"
-          }`}
-          onClick={() => handleStarClick(star)}
-        />
+          type="button"
+          aria-label={`${star} star${star === 1 ? "" : "s"}`}
+          aria-pressed={star === rating}
+          className="rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => onRatingChange(star)}
+        >
+          <Star aria-hidden className={starClass(star)} />
+        </button>
       ))}
     </div>
   );

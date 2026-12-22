@@ -84,6 +84,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { contactProblem } from "@/lib/validation";
 import {
   Dialog,
   DialogContent,
@@ -294,6 +295,10 @@ const KEYWORD_CATEGORIES: { value: KeywordItem["category"]; label: string; color
   { value: "service",   label: "Service",   color: "bg-orange-100 text-orange-800" },
   { value: "brand",     label: "Brand",     color: "bg-pink-100 text-pink-800" },
 ];
+
+/** Database errors are plain objects, so String(error) prints "[object Object]". */
+const errorText = (error: unknown): string =>
+  (error as { message?: string } | null)?.message || String(error);
 
 // Navigation Tabs
 const navigationTabs = [
@@ -725,7 +730,7 @@ export default function Settings() {
         // blob), so connected state + locations show on load.
         void loadGoogleConnection(loadedSettings.subAccountId);
       } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
+        const msg = errorText(error);
         setLoadError(msg);
         toast.error(`Failed to load settings: ${msg}`);
       } finally {
@@ -757,6 +762,19 @@ export default function Settings() {
   const handleSave = async () => {
     setIsLoading(true);
     try {
+      if (!settings.businessName.trim()) {
+        toast.error("Enter your business name. Nothing was saved.");
+        return;
+      }
+      const problem = contactProblem({
+        phone: settings.phone,
+        email: settings.email,
+        website: settings.website,
+      });
+      if (problem) {
+        toast.error(`${problem}. Nothing was saved.`);
+        return;
+      }
       const wsState = workspaceService.getState();
       const baseline = dbBaselineRef.current;
       if (!wsState.currentBusinessId) {
@@ -934,7 +952,7 @@ export default function Settings() {
       toast.success("Settings saved successfully!");
     } catch (error) {
       toast.error(
-        `Failed to save settings: ${error instanceof Error ? error.message : String(error)}`,
+        `Failed to save settings: ${errorText(error)}`,
       );
     } finally {
       setIsLoading(false);
@@ -1002,8 +1020,8 @@ export default function Settings() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (file.size > 50 * 1024 * 1024) {
-      toast.error("Video must be 50MB or smaller.");
+    if (file.size > 25 * 1024 * 1024) {
+      toast.error("Video must be 25MB or smaller.");
       return;
     }
     const businessId = workspaceService.getState().currentBusinessId;
@@ -2014,96 +2032,6 @@ export default function Settings() {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>RSS Feed</CardTitle>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-4">
-                      <div className="flex items-center justify-between p-4 border rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 bg-orange-100 rounded-lg flex items-center justify-center">
-                            <span className="text-orange-600 font-bold">
-                              RSS
-                            </span>
-                          </div>
-                          <div>
-                            <h3 className="font-medium">RSS Feed</h3>
-                            <p className="text-sm text-muted-foreground">
-                              Generate and manage RSS feed for your projects
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant="default" className="gap-1">
-                            <CheckCircle className="h-3 w-3" />
-                            Active
-                          </Badge>
-                          <Button
-                            variant="outline"
-                            onClick={() =>
-                              window.open(
-                                `${window.location.origin}/api/rss/${settings.subAccountId}`,
-                                "_blank",
-                                "noopener,noreferrer",
-                              )
-                            }
-                          >
-                            <ExternalLink className="h-4 w-4 mr-2" />
-                            View Feed
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div>
-                        <Label htmlFor="rssFeedUrl">RSS Feed URL</Label>
-                        <div className="flex gap-2 mt-1">
-                          <Input
-                            id="rssFeedUrl"
-                            value={`${window.location.origin}/api/rss/${settings.subAccountId}`}
-                            readOnly
-                            className="bg-muted"
-                          />
-                          <Button
-                            variant="outline"
-                            onClick={async () => {
-                              try {
-                                if (navigator.clipboard) {
-                                  await navigator.clipboard.writeText(
-                                    `${window.location.origin}/api/rss/${settings.subAccountId}`,
-                                  );
-                                  toast.success("RSS URL copied to clipboard");
-                                } else {
-                                  toast.error("Clipboard not available");
-                                }
-                              } catch (error) {
-                                toast.error("Failed to copy to clipboard");
-                              }
-                            }}
-                          >
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <Label>Include Project Images</Label>
-                          <p className="text-sm text-muted-foreground">
-                            Include project images in RSS feed
-                          </p>
-                        </div>
-                        <Switch
-                          checked={settings.rssIncludeImages !== false}
-                          onCheckedChange={(checked) =>
-                            updateSetting("rssIncludeImages", checked)
-                          }
-                        />
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card>
-                  <CardHeader>
                     <CardTitle>GoHighLevel Integration</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -2270,7 +2198,7 @@ export default function Settings() {
                                     label: "Project Updated",
                                     description:
                                       "When project details are modified",
-                                    icon: "��",
+                                    icon: "✏️",
                                   },
                                   {
                                     id: "project.archived",
@@ -4219,35 +4147,9 @@ export default function Settings() {
                             Choose Video File
                           </Button>
                           <p className="text-xs text-gray-500 mt-2">
-                            Supports MP4, MOV, AVI up to 50MB
+                            Supports MP4, MOV, WebM up to 25MB
                           </p>
                         </div>
-                      </div>
-                    </div>
-
-                    {/* Star Threshold */}
-                    <div>
-                      <Label htmlFor="reviewGateThreshold">
-                        Positive Review Threshold (stars)
-                      </Label>
-                      <div className="flex items-center gap-3 mt-1">
-                        <Input
-                          id="reviewGateThreshold"
-                          type="number"
-                          min={1}
-                          max={5}
-                          value={settings.reviewGateThreshold ?? 4}
-                          onChange={(e) =>
-                            updateSetting(
-                              "reviewGateThreshold",
-                              Math.min(5, Math.max(1, Number(e.target.value))),
-                            )
-                          }
-                          className="w-24"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                          Customers who rate {settings.reviewGateThreshold ?? 4}★ or higher are redirected to Google
-                        </p>
                       </div>
                     </div>
 
@@ -4353,11 +4255,6 @@ export default function Settings() {
                         <p className="text-sm text-blue-700">
                           System alerts and maintenance notifications
                         </p>
-                        <div className="mt-2">
-                          <Badge variant="secondary" className="text-xs">
-                            3 Today
-                          </Badge>
-                        </div>
                       </div>
                       <div className="p-4 border rounded-lg bg-green-50 border-green-200">
                         <div className="flex items-center gap-2 mb-2">
@@ -4369,11 +4266,6 @@ export default function Settings() {
                         <p className="text-sm text-green-700">
                           Updates on project status and milestones
                         </p>
-                        <div className="mt-2">
-                          <Badge variant="secondary" className="text-xs">
-                            12 This Week
-                          </Badge>
-                        </div>
                       </div>
                       <div className="p-4 border rounded-lg bg-purple-50 border-purple-200">
                         <div className="flex items-center gap-2 mb-2">
@@ -4385,11 +4277,6 @@ export default function Settings() {
                         <p className="text-sm text-purple-700">
                           Client messages and team communications
                         </p>
-                        <div className="mt-2">
-                          <Badge variant="secondary" className="text-xs">
-                            2 Unread
-                          </Badge>
-                        </div>
                       </div>
                     </div>
                   </CardContent>

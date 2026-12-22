@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { dataService } from "@/lib/dataService";
-import { useAuth } from "@/hooks/useAuth";
+import { workspaceService } from "@/lib/workspaceService";
 import { useToast } from "@/hooks/use-toast";
 import {
   ArrowLeft,
@@ -62,6 +62,12 @@ interface AppAction {
   description: string;
   secondary?: boolean;
 }
+
+/**
+ * Trigger steps something on the server actually fires. Job, tag and review
+ * events do not start workflows yet, so they are shown as unavailable.
+ */
+const IMPLEMENTED_TRIGGERS = new Set(["webhook_receive"]);
 
 /**
  * Action steps the server actually executes, as `${app}_${action}`.
@@ -369,10 +375,9 @@ const availableApps = [
 export default function WorkflowBuilder() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
   const { toast } = useToast();
   const [workflowName, setWorkflowName] = useState(
-    id ? `Workflow ${id}` : "New Workflow",
+    id ? "" : "New Workflow",
   );
   const [workflowDescription, setWorkflowDescription] = useState("");
   const [steps, setSteps] = useState<WorkflowStep[]>([]);
@@ -385,10 +390,11 @@ export default function WorkflowBuilder() {
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   // Pre-generate an ID for new workflows so the webhook URL is available immediately
-  const [workflowId, setWorkflowId] = useState<string | null>(
-    id || crypto.randomUUID()
-  );
+  const [workflowId] = useState<string>(() => id || crypto.randomUUID());
+  // Whether that ID exists on the server yet: the first save has to create it.
+  const [isPersisted, setIsPersisted] = useState(!!id);
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
+  const [webhookSecret, setWebhookSecret] = useState<string | null>(null);
 
   // Load workflow if editing existing one
   useEffect(() => {
@@ -404,6 +410,13 @@ export default function WorkflowBuilder() {
         setWorkflowName(workflow.name as string);
         setWorkflowDescription((workflow.description || "") as string);
         setSteps((workflow.steps || []) as WorkflowStep[]);
+      } else {
+        toast({
+          title: "Workflow not found",
+          description: "It may have been deleted.",
+          variant: "destructive",
+        });
+        navigate("/admin/automations", { replace: true });
       }
     } catch (error) {
       console.error("Error loading workflow:", error);
@@ -485,50 +498,40 @@ export default function WorkflowBuilder() {
   const canAddTrigger = steps.filter((s) => s.type === "trigger").length === 0;
   const hasTrigger = steps.some((s) => s.type === "trigger");
 
-  const saveWorkflow = async () => {
-    if (!user) {
-      toast({
-        title: "Error",
-        description: "You must be logged in to save workflows",
-        variant: "destructive",
+  /** Create or update the workflow. Throws when it could not be saved. */
+  const persistWorkflow = async () => {
+    const name = workflowName.trim();
+    if (!name) throw new Error("Enter a workflow name");
+    if (isPersisted) {
+      await dataService.updateWorkflow(workflowId, {
+        name,
+        description: workflowDescription,
+        steps,
       });
       return;
     }
+    const { currentBusinessId } = await workspaceService.whenReady();
+    if (!currentBusinessId) throw new Error("Select a business first");
+    await dataService.createWorkflow(
+      currentBusinessId,
+      name,
+      steps,
+      workflowDescription,
+      workflowId,
+    );
+    setIsPersisted(true);
+  };
 
+  const saveWorkflow = async () => {
+    setIsSaving(true);
     try {
-      setIsSaving(true);
-
-      if (workflowId) {
-        // Update existing workflow
-        await dataService.updateWorkflow(workflowId, {
-          name: workflowName,
-          description: workflowDescription,
-          steps,
-        });
-        toast({
-          title: "Success",
-          description: "Workflow updated successfully",
-        });
-      } else {
-        // Create new workflow using the pre-generated ID
-        const workflow = await dataService.createWorkflow(
-          user.id,
-          workflowName,
-          steps,
-          workflowDescription,
-          workflowId ?? undefined,
-        );
-        setWorkflowId(workflow.id as string);
-        toast({
-          title: "Success",
-          description: "Workflow created successfully",
-        });
-      }
+      await persistWorkflow();
+      toast({ title: "Workflow saved" });
     } catch (error) {
       console.error("Error saving workflow:", error);
       toast({
-        title: "Error",
-        description: "Failed to save workflow",
+        title: "Couldn't save workflow",
+        description: (error as { message?: string })?.message,
         variant: "destructive",
       });
     } finally {
@@ -537,40 +540,50 @@ export default function WorkflowBuilder() {
   };
 
   const publishWorkflow = async () => {
-    if (!user || !workflowId) {
+    if (steps.some((step) => !step.configured)) {
       toast({
-        title: "Error",
-        description: "Save workflow before publishing",
+        title: "Finish setting up every step first",
+        description: "Steps marked \"Setup required\" still need details.",
         variant: "destructive",
       });
       return;
     }
-
+    setIsPublishing(true);
     try {
-      setIsPublishing(true);
+      // Publish what is on screen, not the last saved draft.
+      await persistWorkflow();
       await dataService.publishWorkflow(workflowId);
 
-      // Generate webhook URL if there's a webhook trigger
-      const webhookTrigger = steps.find(
-        (s) => s.type === "trigger" && s.app === "webhook",
+      const hasWebhookTrigger = steps.some(
+        (step) => step.type === "trigger" && step.app === "webhook",
       );
-      if (webhookTrigger) {
-        const urlData = await dataService.generateWebhookUrl(
+      if (hasWebhookTrigger) {
+        const { currentBusinessId } = await workspaceService.whenReady();
+        const { webhookUrl, secret } = await dataService.generateWebhookUrl(
           workflowId,
-          user.id,
+          currentBusinessId ?? "",
         );
-        setWebhookUrl(urlData.webhookUrl as string);
+        setWebhookUrl(webhookUrl);
+        if (secret) {
+          setWebhookSecret(secret);
+          // The server keeps the secret on the trigger step. Carry it here too,
+          // or the next save would wipe it and break the sender's signature.
+          setSteps((prev) => {
+            const trigger = prev.find((step) => step.type === "trigger");
+            return prev.map((step) =>
+              step === trigger
+                ? { ...step, config: { ...step.config, webhook_secret: secret } }
+                : step,
+            );
+          });
+        }
       }
-
-      toast({
-        title: "Success",
-        description: "Workflow published successfully",
-      });
+      toast({ title: "Workflow published" });
     } catch (error) {
       console.error("Error publishing workflow:", error);
       toast({
-        title: "Error",
-        description: "Failed to publish workflow",
+        title: "Couldn't publish workflow",
+        description: (error as { message?: string })?.message,
         variant: "destructive",
       });
     } finally {
@@ -582,9 +595,9 @@ export default function WorkflowBuilder() {
     <AppLayout>
       <div className="p-6 max-w-4xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-4">
-            <Button
+            <Button aria-label="Go back"
               variant="ghost"
               size="icon"
               onClick={() => navigate("/admin/automations")}
@@ -594,7 +607,7 @@ export default function WorkflowBuilder() {
             <div>
               <h1 className="text-2xl font-bold">Workflow Builder</h1>
               <p className="text-muted-foreground">
-                {id ? `Editing workflow ${id}` : "Create a new workflow"}
+                {id ? "Edit workflow" : "Create a new workflow"}
               </p>
             </div>
           </div>
@@ -641,11 +654,6 @@ export default function WorkflowBuilder() {
                 placeholder="What does this workflow do?"
               />
             </div>
-            {workflowId && (
-              <div className="text-xs text-muted-foreground">
-                Workflow ID: {workflowId}
-              </div>
-            )}
             {webhookUrl && (
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
                 <p className="text-sm font-medium text-blue-900 mb-2">
@@ -668,6 +676,18 @@ export default function WorkflowBuilder() {
                 >
                   Copy URL
                 </Button>
+                {webhookSecret && (
+                  <div className="mt-2 space-y-1">
+                    <p className="text-sm font-medium text-blue-900">Signing secret</p>
+                    <code className="text-xs bg-white p-2 rounded block break-all border border-blue-200">
+                      {webhookSecret}
+                    </code>
+                    <p className="text-xs text-blue-800">
+                      The sender must sign each request with this secret, using the
+                      x-webhook-timestamp and x-webhook-signature headers.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
@@ -828,7 +848,7 @@ export default function WorkflowBuilder() {
                     Choose{" "}
                     {selectorType === "trigger" ? "a Trigger" : "an Action"}
                   </CardTitle>
-                  <Button
+                  <Button aria-label="Go back"
                     variant="ghost"
                     size="icon"
                     onClick={() => setShowAppSelector(false)}
@@ -867,8 +887,10 @@ export default function WorkflowBuilder() {
                           // An action step with no server handler would fail at
                           // run time, so it is not offered as if it worked.
                           const notBuilt =
-                            selectorType === "action" &&
-                            !IMPLEMENTED_ACTIONS.has(`${app.app}_${action.id}`);
+                            !(selectorType === "action"
+                              ? IMPLEMENTED_ACTIONS
+                              : IMPLEMENTED_TRIGGERS
+                            ).has(`${app.app}_${action.id}`);
                           const disabled = isSecondaryDisabled || notBuilt;
                           return (
                             <Card
@@ -924,7 +946,7 @@ export default function WorkflowBuilder() {
                   <CardTitle>
                     Configure {getStepName(editingStep.app, editingStep.action)}
                   </CardTitle>
-                  <Button
+                  <Button aria-label="Go back"
                     variant="ghost"
                     size="icon"
                     onClick={() => {

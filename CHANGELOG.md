@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Pre-launch test repairs (2026-12)
+
+#### Fixed
+- Jobs: Mark Completed, notes, tasks, checklist, activity and photo titles are
+  saved and survive a reload. Deleting a photo really deletes it, and deleting
+  a job or document also removes its stored files. Shared links work.
+- Workflows: the first save creates the workflow under the active business.
+  Saving again no longer wipes the webhook signing secret, which is now shown
+  after publishing. Triggers nothing fires are marked "Not available yet".
+- AI: description, keyword and alt-text calls match what the server expects.
+- Pages no longer freeze after a dialog is opened from a row menu.
+- Lead filters and the email campaign dialog no longer crash.
+- Messages on Support, Workflow Builder and Forgot Password are shown.
+- Contact details, dates, business name and upload sizes are checked first.
+- Dark mode is remembered. Dialogs open above the page header.
+- Phone layouts for the review page editor, workflow builder and client page.
+
+#### Changed
+- The customer review page offers Google and private feedback for every
+  rating. The star threshold is gone: sending only happy customers to Google
+  breaks Google's review policy.
+- Privacy and Terms links open the pages on the marketing site.
+- `/admin/app-pages` is limited to super admins.
+
+#### Removed
+- Made-up counts and the "Pro Plan" label, and the RSS card in Settings, whose
+  address always asked for a sign-in.
+
+#### Deploy
+- Run `20261221120000_review_page_settings.sql` so customers see the wording
+  set in the review page editor.
+
+
 ### Production hardening (2026-08)
 
 #### Removed

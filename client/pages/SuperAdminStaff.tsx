@@ -457,7 +457,7 @@ export default function SuperAdminStaff() {
                         <TableCell>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button
+                              <Button aria-label="More actions"
                                 variant="ghost"
                                 size="icon"
                                 className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -513,7 +513,7 @@ export default function SuperAdminStaff() {
             <DialogTitle>{editingId ? "Edit Staff Member" : "Add Staff Member"}</DialogTitle>
             <DialogDescription>
               {editingId
-                ? "Update this staff member's details in Supabase."
+                ? "Update this staff member's details."
                 : "Add a new staff member. They'll need to sign up at /signup to gain login access."}
             </DialogDescription>
           </DialogHeader>
@@ -649,7 +649,7 @@ export default function SuperAdminStaff() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove staff member?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will delete the user record from Supabase. This action cannot be undone.
+              This will delete the user record. This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
