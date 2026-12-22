@@ -11,6 +11,7 @@ import {
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { CheckCircle, CreditCard, ExternalLink, Loader2 } from "lucide-react";
 
@@ -29,6 +30,7 @@ import { CheckCircle, CreditCard, ExternalLink, Loader2 } from "lucide-react";
  * than failing at checkout time with a developer-facing error.
  */
 export default function Payments() {
+  const navigate = useNavigate();
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState<string | null>(null);
@@ -222,8 +224,8 @@ export default function Payments() {
                     <Button
                       className="w-full"
                       variant="outline"
-                      disabled={!canBuy || loadingPlan === plan.id}
-                      onClick={() => handleCheckout(plan)}
+                      disabled={loadingPlan === plan.id}
+                      onClick={() => (canBuy ? handleCheckout(plan) : navigate("/support"))}
                     >
                       {loadingPlan === plan.id ? (
                         <>

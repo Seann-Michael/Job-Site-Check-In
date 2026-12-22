@@ -68,26 +68,18 @@ import {
   Moon,
   Sun,
 } from "lucide-react";
-import React, { useState, useEffect, ReactNode, useCallback } from "react";
+import React, { useState, useEffect, ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getCurrentUser, signOut } from "@/lib/auth";
 import { workspaceService, type WorkspaceState } from "@/lib/workspaceService";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/components/ThemeProvider";
 
 function DarkModeToggle() {
-  const [isDark, setIsDark] = useState(
-    () => document.documentElement.classList.contains("dark")
-  );
-
-  const toggle = useCallback(() => {
-    const next = !isDark;
-    setIsDark(next);
-    document.documentElement.classList.toggle("dark", next);
-    try {
-      localStorage.setItem("theme", next ? "dark" : "light");
-    } catch {}
-  }, [isDark]);
+  const { actualTheme, setTheme } = useTheme();
+  const isDark = actualTheme === "dark";
+  const toggle = () => setTheme(isDark ? "light" : "dark");
 
   return (
     <button
@@ -354,7 +346,6 @@ export function AppLayout({
                   <span className="font-bold text-base text-foreground">
                     Local SEO Ranker
                   </span>
-                  <p className="text-xs text-muted-foreground">Pro Plan</p>
                 </div>
               </div>
               <Button
@@ -424,6 +415,7 @@ export function AppLayout({
                   {/* Expand/Collapse Button for items with subItems */}
                   {item.subItems && (
                     <Button
+                      aria-label={`Show or hide ${item.label}`}
                       variant="ghost"
                       size="sm"
                       onClick={() => toggleMenuExpansion(item.id)}
@@ -497,7 +489,6 @@ export function AppLayout({
                       <span className="font-bold text-base text-foreground">
                         Local SEO Ranker
                       </span>
-                      <p className="text-xs text-muted-foreground">Pro Plan</p>
                     </div>
                   </div>
                 )}
@@ -509,6 +500,7 @@ export function AppLayout({
                 <Button
                   variant="ghost"
                   size="icon"
+                  aria-label={sidebarCollapsed ? "Expand menu" : "Collapse menu"}
                   onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
                   className="h-8 w-8 hover:bg-muted"
                 >
@@ -595,6 +587,7 @@ export function AppLayout({
                       {/* Expand/Collapse Button for items with subItems */}
                       {item.subItems && !sidebarCollapsed && (
                         <Button
+                          aria-label={`Show or hide ${item.label}`}
                           variant="ghost"
                           size="sm"
                           onClick={() => toggleMenuExpansion(item.id)}
@@ -655,7 +648,7 @@ export function AppLayout({
         >
           {/* Header */}
           {showHeader && (
-            <header className="sticky top-0 z-[100] bg-background border-b">
+            <header className="sticky top-0 z-40 bg-background border-b">
               <div className="flex h-16 items-center gap-4 px-4">
                 {/* Mobile Menu Button */}
                 <Button

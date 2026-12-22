@@ -43,6 +43,8 @@ import {
   Mail,
   ChevronDown,
   Sparkles,
+  Lock,
+  X,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -63,6 +65,16 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { toast } from "sonner";
 import { getCurrentUser as getAuthUser } from "@/lib/auth";
 import { aiApi, aiErrorMessage } from "@/lib/api";
+import {
+  changedEntries,
+  formatJobDate,
+  jobColumns,
+  jobMetadata,
+  parseJobTasks,
+} from "@/lib/jobRecord";
+import { sendReviewRequest, type ReviewRequestDetails } from "@/lib/reviewRequests";
+import { contactProblem } from "@/lib/validation";
+import { createStreetViewEmbedUrl } from "@/lib/googleMaps";
 import {
   Dialog,
   DialogContent,
@@ -89,6 +101,10 @@ interface TaggedPhoto {
   media_type?: "image" | "video" | "document";
   mime_type?: string;
   file_size?: number;
+  title?: string;
+  caption?: string;
+  altText?: string;
+  description?: string;
 }
 
 interface ProjectDocument {
@@ -184,6 +200,10 @@ export default function ProjectDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [project, setProject] = useState<Project | null>(null);
+  // The newest version of the job, including edits React has not rendered yet.
+  // Saves are computed against this so two edits in one handler both stick.
+  const latestProject = useRef<Project | null>(null);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [isLoadingProject, setIsLoadingProject] = useState(true);
   // Set when the load itself failed, which is a different thing from the job
   // not existing — the two get different screens below.
@@ -259,12 +279,15 @@ export default function ProjectDetail() {
     loadUsers();
   }, []);
 
+  useEffect(() => {
+    latestProject.current = project;
+  }, [project]);
+
   const loadProject = useCallback(async () => {
       setIsLoadingProject(true);
       setLoadError(null);
       try {
-        const projects = await dataService.getProjects();
-        const foundProject = projects.find((p: any) => p.id === id) as any;
+        const foundProject = (id ? await dataService.getProject(id) : null) as any;
         if (foundProject) {
           // Load media and documents from database
           const [dbMedia, dbDocuments] = await Promise.all([
@@ -285,6 +308,10 @@ export default function ProjectDetail() {
             url: signed[media.file_path] || media.file_path,
             thumbnailUrl: signed[media.metadata?.thumbnail_path] || undefined,
             tags: media.metadata?.tags || [],
+            title: media.metadata?.title || undefined,
+            caption: media.metadata?.caption || undefined,
+            altText: media.metadata?.alt_text || undefined,
+            description: media.description || undefined,
             // Prefer the real capture time (mobile records it in metadata even
             // for photos synced days later); the captured_at column is a
             // pending migration.
@@ -338,14 +365,34 @@ export default function ProjectDetail() {
                   },
                 ]
               : [];
+          const metadata = foundProject.metadata || {};
+          const lat = Number(metaAddress?.coordinates?.lat ?? metadata.gps_lat);
+          const lng = Number(metaAddress?.coordinates?.lng ?? metadata.gps_lng);
+          const coordinates = lat && lng ? { lat, lng } : null;
+          const streetViewUrl =
+            coordinates && metadata.street_view_available !== false
+              ? createStreetViewEmbedUrl(coordinates)
+              : "";
           // Ensure all required arrays exist
           const projectWithDefaults: Project = {
             ...(foundProject as any),
             address: foundProject.address || clientContact.address || formattedMetaAddress || "",
             notes: normalizedNotes,
-            activityLog: foundProject.activityLog || [],
-            tasks: foundProject.tasks || [],
-            checklist: foundProject.checklist || [],
+            activityLog: Array.isArray(metadata.activity_log) ? metadata.activity_log : [],
+            tasks: parseJobTasks(foundProject.tasks),
+            checklist: Array.isArray(metadata.checklist) ? metadata.checklist : [],
+            createdAt: foundProject.created_at,
+            updatedAt: foundProject.updated_at,
+            startDate:
+              foundProject.timeline?.start_date || foundProject.started_at || undefined,
+            completionDate: foundProject.timeline?.end_date || undefined,
+            customerName: clientContact.name || undefined,
+            customerPhone: clientContact.phone || undefined,
+            customerEmail: clientContact.email || undefined,
+            gpsLat: coordinates ? String(coordinates.lat) : undefined,
+            gpsLng: coordinates ? String(coordinates.lng) : undefined,
+            hasStreetView: !!streetViewUrl,
+            streetViewUrl: streetViewUrl || undefined,
             keywords: foundProject.metadata?.keywords || foundProject.keywords || [],
             tags: foundProject.metadata?.tags || [],
             photos: convertedPhotos.length > 0 ? convertedPhotos : [],
@@ -356,10 +403,12 @@ export default function ProjectDetail() {
               type: doc.mime_type || "application/octet-stream",
               size: doc.file_size,
               uploadedAt: doc.created_at,
-              uploadedBy: doc.uploaded_by || "Unknown",
+              // Only an account id is stored for documents, so there is no name to show.
+              uploadedBy: "",
             })),
             additionalPhones: clientContact.additional_phones || foundProject.additionalPhones || [],
           };
+          latestProject.current = projectWithDefaults;
           setProject(projectWithDefaults);
         }
       } catch (error) {
@@ -388,16 +437,14 @@ export default function ProjectDetail() {
     };
   };
 
-  const addActivityLogEntry = (
+  const newActivityEntry = (
     type: string,
     description: string,
     details?: any,
-  ) => {
-    if (!project) return;
-
+  ): ActivityLogEntry => {
     const user = getCurrentUser();
-    const entry: ActivityLogEntry = {
-      id: Date.now().toString(),
+    return {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       type,
       description,
       timestamp: new Date().toISOString(),
@@ -406,13 +453,18 @@ export default function ProjectDetail() {
       platform: user.platform,
       details,
     };
+  };
 
-    const updatedProject = {
+  const addActivityLogEntry = (type: string, description: string, details?: any) => {
+    const current = latestProject.current;
+    if (!project || !current) return;
+    void updateProject({
       ...project,
-      activityLog: [entry, ...(project.activityLog || [])],
-    };
-
-    updateProject(updatedProject);
+      activityLog: [
+        newActivityEntry(type, description, details),
+        ...(current.activityLog || []),
+      ],
+    });
   };
 
   const getPhotoUrl = (photo: TaggedPhoto | string): string => {
@@ -423,23 +475,23 @@ export default function ProjectDetail() {
     return typeof photo === "string" ? [] : photo.tags;
   };
 
-  const markProjectCompleted = () => {
+  const markProjectCompleted = async () => {
     if (!project) return;
 
-    const now = new Date().toISOString();
-    const updatedProject = {
+    const { noindex, ...metadata } = project.metadata || {};
+    const saved = await updateProject({
       ...project,
-      // completed_at is the real jobs column (and what the mobile app writes);
-      // completedDate is this page's legacy display field, kept for state that
-      // predates the column.
-      completed_at: now,
-      completedDate: now.split("T")[0],
+      completed_at: new Date().toISOString(),
       status: "completed",
-    };
-
-    updateProject(updatedProject);
-    addActivityLogEntry("project_completed", "Project marked as completed");
-    toast.success("Project marked as completed!");
+      // A job shared before it was finished is kept out of search results
+      // until now (see shareProject).
+      metadata: metadata.is_public === true ? metadata : project.metadata,
+      activityLog: [
+        newActivityEntry("project_completed", "Job marked as completed"),
+        ...(project.activityLog || []),
+      ],
+    } as Project);
+    if (saved) toast.success("Job marked as completed!");
   };
 
   const handleDelete = async () => {
@@ -458,7 +510,7 @@ export default function ProjectDetail() {
   };
 
   const handleShare = () => {
-    shareProject();
+    void shareProject();
   };
 
   const downloadPhoto = (photoUrl: string, index: number) => {
@@ -472,34 +524,21 @@ export default function ProjectDetail() {
     setShowReviewRequest(true);
   };
 
-  const handleSendReviewRequest = (
+  const handleSendReviewRequest = async (
     method: "sms" | "email" | "both",
     message: string,
+    details: ReviewRequestDetails,
   ) => {
-    const customerName = project?.customerName || "Customer";
-    const phone = project?.mobilePhone || project?.customerPhone;
-    const email = project?.customerEmail;
-
-    if (method === "sms" || method === "both") {
-      if (phone) {
-        const phoneUrl = `sms:${phone}?body=${encodeURIComponent(message)}`;
-        window.open(phoneUrl);
-      }
+    const outcome = await sendReviewRequest(method, message, details);
+    if (!outcome.ok) {
+      toast.error(outcome.message);
+      return;
     }
-
-    if (method === "email" || method === "both") {
-      if (email) {
-        const subject = `Review Request for ${project.name}`;
-        const emailUrl = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(message)}`;
-        window.open(emailUrl);
-      }
-    }
-
     addActivityLogEntry(
       "review_requested",
-      `Google review requested from ${customerName} via ${method}`,
+      `Google review requested from ${details.customerName} via ${method}`,
     );
-    toast.success(`Review request sent via ${method}!`);
+    toast.success(outcome.message);
   };
 
   const handleMediaFilesReady = async (files: any[]) => {
@@ -530,8 +569,11 @@ export default function ProjectDetail() {
           // Upload to Supabase
           const uploadedMedia = await dataService.uploadProjectPhoto(project.id, actualFile, {
             tags: tagsArray,
-            category: "progress",
-            description: fileWithMetadata.description || "",
+            category: fileWithMetadata.category || "progress",
+            title: fileWithMetadata.title || undefined,
+            caption: fileWithMetadata.caption || undefined,
+            alt_text: fileWithMetadata.altText || undefined,
+            description: fileWithMetadata.caption || fileWithMetadata.description || "",
             is_featured: shouldBePrimary,
           });
 
@@ -586,7 +628,7 @@ export default function ProjectDetail() {
         activityLog: [entry, ...(updatedProject.activityLog || [])],
       };
 
-      setProject(projectWithActivity);
+      await updateProject(projectWithActivity);
       setShowMediaUploader(false);
       toast.success(`Successfully uploaded ${uploadedCount} photo(s)`);
     } catch (error) {
@@ -613,7 +655,7 @@ export default function ProjectDetail() {
           type: dbDoc.mime_type || "application/octet-stream",
           size: dbDoc.file_size,
           uploadedAt: dbDoc.created_at,
-          uploadedBy: dbDoc.uploaded_by || getCurrentUser()?.name || "Unknown",
+          uploadedBy: getCurrentUser()?.name || "",
         });
       } catch (err) {
         console.error(`Failed to upload ${file.name}:`, err);
@@ -629,101 +671,6 @@ export default function ProjectDetail() {
     } : prev);
 
     toast.success(`Added ${uploadedDocs.length} document(s) to the project`);
-  };
-
-  const addMorePhotos = async (files: FileList | null) => {
-    if (!files || !project) return;
-
-    try {
-      const newPhotos: TaggedPhoto[] = [];
-      let uploadedCount = 0;
-
-      const existingHasPrimary = (project.photos || []).some(
-        (p: any) => (typeof p === "object" ? p.isPrimary : false)
-      );
-
-      for (const file of Array.from(files)) {
-        try {
-          const shouldBePrimary = !existingHasPrimary && newPhotos.length === 0;
-
-          // Upload to Supabase (accepts both images and videos)
-          const uploadedMedia = await dataService.uploadProjectPhoto(project.id, file, {
-            category: "progress",
-          });
-
-          if (shouldBePrimary && uploadedMedia.id) {
-            await dataService.setFeaturedMedia(project.id, uploadedMedia.id);
-          }
-
-          // Convert returned ProjectMedia to TaggedPhoto
-          newPhotos.push({
-            url: (await getSignedMediaUrl(uploadedMedia.file_path)) || uploadedMedia.file_path,
-            tags: [],
-            uploadedAt: uploadedMedia.created_at,
-            // uploadProjectMedia stamps the signed-in user's name here.
-            uploadedBy: uploadedMedia.metadata?.uploaded_by_name || "Unknown",
-            isPrimary: shouldBePrimary,
-            media_type: uploadedMedia.media_type || "image",
-            mime_type: uploadedMedia.mime_type,
-            file_size: uploadedMedia.file_size,
-            _dbId: uploadedMedia.id,
-          });
-          uploadedCount++;
-        } catch (uploadError) {
-          console.error("Error uploading individual photo:", uploadError);
-          toast.error(`Failed to upload ${file.name}`);
-        }
-      }
-
-      if (uploadedCount === 0) {
-        toast.error("No photos were uploaded");
-        return;
-      }
-
-      const updatedProject: Project = {
-        ...project,
-        photos: [...((project.photos || []) as TaggedPhoto[]), ...newPhotos],
-      };
-
-      updateProject(updatedProject);
-      addActivityLogEntry(
-        "photos_added",
-        `Added ${uploadedCount} new photo(s)`,
-      );
-      toast.success(`Added ${uploadedCount} new photo(s)`);
-    } catch (error) {
-      console.error("Error in addMorePhotos:", error);
-      toast.error("Failed to upload photos");
-    }
-  };
-
-  const removePhoto = async (index: number) => {
-    if (!project) return;
-
-    if (confirm("Are you sure you want to remove this photo?")) {
-      try {
-        const photo = project.photos[index];
-        const dbId = typeof photo === "object" ? (photo as any)._dbId : null;
-
-        // Delete from database if we have the ID
-        if (dbId) {
-          await dataService.deleteProjectPhoto(dbId);
-        }
-
-        const updatedPhotos = (project.photos as TaggedPhoto[]).filter((_, i) => i !== index);
-        const updatedProject: Project = {
-          ...project,
-          photos: updatedPhotos,
-        };
-
-        setProject(updatedProject);
-        addActivityLogEntry("photo_removed", "Photo removed from project");
-        toast.success("Photo removed successfully");
-      } catch (error) {
-        console.error("Error removing photo:", error);
-        toast.error("Failed to remove photo");
-      }
-    }
   };
 
   const togglePhotoSelection = (index: number) => {
@@ -769,19 +716,10 @@ export default function ProjectDetail() {
 
     const updatedNotes = [note, ...(project.notes || [])];
 
-    try {
-      const existingMetadata = (project as any).metadata || {};
-      await dataService.updateProject(project.id, {
-        metadata: { ...existingMetadata, notes: updatedNotes },
-      } as any);
-      setProject({ ...project, notes: updatedNotes });
-      setNewNote("");
-      setShowAddNote(false);
-      toast.success("Note added successfully");
-    } catch (error) {
-      console.error("Error saving note:", error);
-      toast.error("Failed to save note");
-    }
+    if (!(await updateProject({ ...project, notes: updatedNotes }))) return;
+    setNewNote("");
+    setShowAddNote(false);
+    toast.success("Note added successfully");
   };
 
   const editNote = async (noteId: string, newContent: string) => {
@@ -793,18 +731,9 @@ export default function ProjectDetail() {
         : note,
     );
 
-    try {
-      const existingMetadata = (project as any).metadata || {};
-      await dataService.updateProject(project.id, {
-        metadata: { ...existingMetadata, notes: updatedNotes },
-      } as any);
-      setProject({ ...project, notes: updatedNotes });
-      setEditingNote(null);
-      toast.success("Note updated successfully");
-    } catch (error) {
-      console.error("Error updating note:", error);
-      toast.error("Failed to update note");
-    }
+    if (!(await updateProject({ ...project, notes: updatedNotes }))) return;
+    setEditingNote(null);
+    toast.success("Note updated successfully");
   };
 
   const deleteNote = async (noteId: string) => {
@@ -817,17 +746,8 @@ export default function ProjectDetail() {
 
     const updatedNotes = project.notes.filter((note) => note.id !== noteId);
 
-    try {
-      const existingMetadata = (project as any).metadata || {};
-      await dataService.updateProject(project.id, {
-        metadata: { ...existingMetadata, notes: updatedNotes },
-      } as any);
-      setProject({ ...project, notes: updatedNotes });
-      toast.success("Note deleted successfully");
-    } catch (error) {
-      console.error("Error deleting note:", error);
-      toast.error("Failed to delete note");
-    }
+    if (!(await updateProject({ ...project, notes: updatedNotes }))) return;
+    toast.success("Note deleted successfully");
   };
 
   // Task Management Functions
@@ -858,10 +778,10 @@ export default function ProjectDetail() {
       activityLog: [entry, ...(project.activityLog || [])],
     };
 
-    updateProject(updatedProject);
+    const save = updateProject(updatedProject);
     setNewTask({ title: "", assignedTo: "", dueDate: "", dueTime: "" });
     setShowAddTask(false);
-    toast.success("Task added successfully");
+    void save.then((ok) => ok && toast.success("Task added successfully"));
   };
 
   const toggleTask = (taskId: string) => {
@@ -906,7 +826,7 @@ export default function ProjectDetail() {
       task.id === taskId ? { ...task, ...updatedTask } : task,
     );
 
-    updateProject({ ...project, tasks: updatedTasks });
+    void updateProject({ ...project, tasks: updatedTasks });
     addActivityLogEntry("task_edited", `Task "${updatedTask.title}" updated`);
     setEditingTask(null);
     toast.success("Task updated successfully");
@@ -940,8 +860,8 @@ export default function ProjectDetail() {
       activityLog: [entry, ...(project.activityLog || [])],
     };
 
-    updateProject(updatedProject);
-    toast.success("Task deleted successfully");
+    const save = updateProject(updatedProject);
+    void save.then((ok) => ok && toast.success("Task deleted successfully"));
   };
 
   // Checklist Management Functions
@@ -972,10 +892,10 @@ export default function ProjectDetail() {
       activityLog: [entry, ...(project.activityLog || [])],
     };
 
-    updateProject(updatedProject);
+    const save = updateProject(updatedProject);
     setNewChecklistItem("");
     setShowAddChecklist(false);
-    toast.success("Checklist item added");
+    void save.then((ok) => ok && toast.success("Checklist item added"));
   };
 
   const toggleChecklistItem = (itemId: string) => {
@@ -1020,7 +940,7 @@ export default function ProjectDetail() {
       item.id === itemId ? { ...item, title: newTitle } : item,
     );
 
-    updateProject({ ...project, checklist: updatedChecklist });
+    void updateProject({ ...project, checklist: updatedChecklist });
     addActivityLogEntry(
       "checklist_item_edited",
       `Checklist item updated to "${newTitle}"`,
@@ -1059,8 +979,8 @@ export default function ProjectDetail() {
       activityLog: [entry, ...(project.activityLog || [])],
     };
 
-    updateProject(updatedProject);
-    toast.success("Checklist item deleted");
+    const save = updateProject(updatedProject);
+    void save.then((ok) => ok && toast.success("Checklist item deleted"));
   };
 
   // Mention System Functions
@@ -1140,56 +1060,54 @@ export default function ProjectDetail() {
   const saveFieldEdit = async (field: "name" | "description" | "address", value: string) => {
     if (!project) return;
     const trimmed = value.trim();
-    setProject({ ...project, [field]: trimmed });
-    try {
-      if (field === "name") {
-        await dataService.updateProject(project.id, { name: trimmed });
-      } else if (field === "description") {
-        await dataService.updateProject(project.id, { description: trimmed });
-      } else if (field === "address") {
-        const existingContact = (project as any).client_contact || {};
-        // Written to BOTH homes: client_contact.address is where this page has
-        // always kept it, and metadata.address.street is where the mobile app
-        // (and AdminAddProject) read and write it — updating only one side
-        // leaves the other showing a stale address.
-        const existingMetadata = (project as any).metadata || {};
-        const existingAddress =
-          typeof existingMetadata.address === "object" && existingMetadata.address !== null
-            ? existingMetadata.address
-            : {};
-        await dataService.updateProject(project.id, {
-          client_contact: { ...existingContact, address: trimmed },
-          metadata: {
-            ...existingMetadata,
-            address: { ...existingAddress, street: trimmed },
-          },
-        });
-      }
-      toast.success("Saved");
-    } catch (err) {
-      console.error("Failed to save field:", err);
-      toast.error("Failed to save");
+    if (field === "name" && !trimmed) {
+      toast.error("Enter a job name");
+      return;
     }
+    const edited: any = { ...project, [field]: trimmed };
+    if (field === "address") {
+      // Written to BOTH homes: client_contact.address is where this page keeps
+      // it, and metadata.address.street is where the mobile app and the Add Job
+      // form read it. The saved coordinates belong to the old address.
+      const { coordinates, ...address } =
+        typeof project.metadata?.address === "object" && project.metadata.address !== null
+          ? project.metadata.address
+          : ({} as any);
+      edited.client_contact = { ...((project as any).client_contact || {}), address: trimmed };
+      edited.metadata = {
+        ...(project.metadata || {}),
+        address: { ...address, street: trimmed },
+      };
+      edited.gpsLat = undefined;
+      edited.gpsLng = undefined;
+      edited.streetViewUrl = undefined;
+      edited.hasStreetView = false;
+    }
+    if (await updateProject(edited)) toast.success("Saved");
   };
 
   const saveContactEdit = async () => {
     if (!project) return;
-    const existingContact = (project as any).client_contact || {};
-    const updatedContact = {
-      ...existingContact,
+    const contact = {
       name: editContactName.trim(),
       phone: editContactPhone.trim(),
       email: editContactEmail.trim(),
     };
-    try {
-      await dataService.updateProject(project.id, { client_contact: updatedContact });
-      setProject({ ...project, client_contact: updatedContact } as any);
-      setEditingContact(false);
-      toast.success("Customer details saved");
-    } catch (err) {
-      console.error("Failed to save contact:", err);
-      toast.error("Failed to save customer details");
+    const problem = contactProblem(contact);
+    if (problem) {
+      toast.error(problem);
+      return;
     }
+    const saved = await updateProject({
+      ...project,
+      client_contact: { ...((project as any).client_contact || {}), ...contact },
+      customerName: contact.name || undefined,
+      customerPhone: contact.phone || undefined,
+      customerEmail: contact.email || undefined,
+    } as any);
+    if (!saved) return;
+    setEditingContact(false);
+    toast.success("Customer details saved");
   };
 
   const addKeyword = async () => {
@@ -1200,21 +1118,10 @@ export default function ProjectDetail() {
       return;
     }
     const updatedKeywords = [...project.keywords, trimmed];
-    const updatedProject = {
-      ...project,
-      keywords: updatedKeywords,
-      metadata: { ...(project.metadata || {}), keywords: updatedKeywords },
-    };
-    setProject(updatedProject);
+    const save = updateProject({ ...project, keywords: updatedKeywords });
     setNewKeyword("");
     setShowAddKeyword(false);
-    try {
-      await dataService.updateProject(project.id, { metadata: updatedProject.metadata });
-      toast.success(`Keyword "${trimmed}" added`);
-    } catch (error) {
-      console.error("Error saving keyword:", error);
-      toast.error("Failed to save keyword");
-    }
+    if (await save) toast.success(`Keyword "${trimmed}" added`);
   };
 
   const addTag = async () => {
@@ -1225,76 +1132,117 @@ export default function ProjectDetail() {
       return;
     }
     const updatedTags = [...(project.tags || []), trimmed];
-    const updatedProject = {
-      ...project,
-      tags: updatedTags,
-      metadata: { ...(project.metadata || {}), tags: updatedTags },
-    };
-    setProject(updatedProject);
+    const save = updateProject({ ...project, tags: updatedTags });
     setNewTag("");
     setShowAddTag(false);
-    try {
-      await dataService.updateProject(project.id, { metadata: updatedProject.metadata });
-      toast.success(`Tag "${trimmed}" added`);
-    } catch (error) {
-      console.error("Error saving tag:", error);
-      toast.error("Failed to save tag");
-    }
+    if (await save) toast.success(`Tag "${trimmed}" added`);
   };
 
   const removeTag = async (tag: string) => {
     if (!project) return;
     const updatedTags = (project.tags || []).filter((t) => t !== tag);
-    const updatedProject = {
-      ...project,
-      tags: updatedTags,
-      metadata: { ...(project.metadata || {}), tags: updatedTags },
-    };
-    setProject(updatedProject);
-    try {
-      await dataService.updateProject(project.id, { metadata: updatedProject.metadata });
-      toast.success(`Tag "${tag}" removed`);
-    } catch (error) {
-      console.error("Error removing tag:", error);
-      toast.error("Failed to remove tag");
-    }
+    const save = updateProject({ ...project, tags: updatedTags });
+    if (await save) toast.success(`Tag "${tag}" removed`);
   };
 
   const removeKeyword = async (keyword: string) => {
     if (!project) return;
     const updatedKeywords = project.keywords.filter((k) => k !== keyword);
-    const updatedProject = {
+    const save = updateProject({ ...project, keywords: updatedKeywords });
+    if (await save) toast.success(`Keyword "${keyword}" removed`);
+  };
+
+  /**
+   * Save an edited copy of the job. Only fields the caller changed are applied,
+   * on top of the newest version, and only columns that differ are written.
+   * Resolves to false (after telling the user) when the save failed.
+   */
+  const updateProject = (updatedProject: Project): Promise<boolean> => {
+    const before = latestProject.current;
+    if (!project || !before) return Promise.resolve(false);
+
+    const edits = Object.fromEntries(
+      Object.entries(updatedProject).filter(
+        ([key, value]) => value !== (project as any)[key],
+      ),
+    );
+    const after = { ...before, ...edits } as Project;
+    latestProject.current = after;
+    setProject(after);
+
+    const columns = changedEntries(jobColumns(before), jobColumns(after));
+    const beforeMeta = jobMetadata(before);
+    const afterMeta = jobMetadata(after);
+    const metadataEdits = changedEntries(beforeMeta, afterMeta);
+    const metadataRemovals = Object.keys(beforeMeta).filter((key) => !(key in afterMeta));
+
+    const save = saveQueue.current.then(async () => {
+      try {
+        const patch: Record<string, unknown> = { ...columns };
+        if (Object.keys(metadataEdits).length || metadataRemovals.length) {
+          // Re-read metadata so keys written elsewhere (the phone app, another
+          // tab) since this page loaded are kept.
+          const fresh = await dataService.getProject(after.id);
+          if (!fresh) throw new Error("This job no longer exists");
+          const metadata: Record<string, unknown> = {
+            ...((fresh as any).metadata || {}),
+            ...metadataEdits,
+          };
+          metadataRemovals.forEach((key) => delete metadata[key]);
+          patch.metadata = metadata;
+        }
+        if (Object.keys(patch).length) {
+          await dataService.updateProject(after.id, patch as any);
+        }
+        return true;
+      } catch (error) {
+        console.error("Error updating job:", error);
+        toast.error(
+          `Couldn't save your change: ${error instanceof Error ? error.message : "Unknown error"}`,
+        );
+        // Show what is really stored rather than an edit that never landed.
+        void loadProject();
+        return false;
+      }
+    });
+    saveQueue.current = save;
+    return save;
+  };
+
+  const isPublicJob =
+    project?.metadata?.is_public ?? project?.status === "completed";
+
+  const shareProject = async () => {
+    if (!project) return;
+    if (!isPublicJob) {
+      const saved = await updateProject({
+        ...project,
+        metadata: {
+          ...(project.metadata || {}),
+          is_public: true,
+          // Shareable by link, but kept out of search until it is finished.
+          ...(project.status === "completed" ? {} : { noindex: true }),
+        },
+      });
+      if (!saved) return;
+    }
+    const publicUrl = `${window.location.origin}/public/job/${project.id}`;
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      toast.success("Public link copied. Anyone with the link can view this job.");
+    } catch {
+      toast.success(`This job is public at ${publicUrl}`);
+    }
+    addActivityLogEntry("project_shared", "Job link shared");
+  };
+
+  const makeJobPrivate = async () => {
+    if (!project) return;
+    const saved = await updateProject({
       ...project,
-      keywords: updatedKeywords,
-      metadata: { ...(project.metadata || {}), keywords: updatedKeywords },
-    };
-    setProject(updatedProject);
-    try {
-      await dataService.updateProject(project.id, { metadata: updatedProject.metadata });
-      toast.success(`Keyword "${keyword}" removed`);
-    } catch (error) {
-      console.error("Error removing keyword:", error);
-      toast.error("Failed to remove keyword");
-    }
-  };
-
-  const updateProject = async (updatedProject: Project) => {
-    try {
-      await dataService.updateProject(updatedProject.id, updatedProject);
-      setProject({ ...updatedProject });
-    } catch (error) {
-      console.error("Error updating project:", error);
-      const errorMessage =
-        error instanceof Error ? error.message : "Unknown error occurred";
-      toast.error(`Failed to update project: ${errorMessage}`);
-    }
-  };
-
-  const shareProject = () => {
-    const publicUrl = `${window.location.origin}/public/job/${project?.id}`;
-    navigator.clipboard.writeText(publicUrl);
-    addActivityLogEntry("project_shared", "Project link shared");
-    toast.success("Public project link copied to clipboard");
+      metadata: { ...(project.metadata || {}), is_public: false },
+    });
+    if (saved) toast.success("This job is now private");
   };
 
   const handlePhotoEdit = (photo: any) => {
@@ -1357,27 +1305,31 @@ export default function ProjectDetail() {
     }
   };
 
-  const handlePhotoDelete = (photo: any) => {
-    if (!project || confirm("Are you sure you want to delete this photo?")) {
-      try {
-        const photoUrl = typeof photo === "string" ? photo : photo.url;
-        const updatedPhotos = (project.photos as TaggedPhoto[]).filter(
-          (p: any) => (typeof p === "string" ? p : p.url) !== photoUrl,
-        );
-
-        const updatedProject: Project = {
-          ...project,
-          photos: updatedPhotos,
-        };
-
-        updateProject(updatedProject);
-        addActivityLogEntry("photo_deleted", "Photo deleted from project");
-        toast.success("Photo deleted successfully");
-      } catch (error) {
-        console.error("Error deleting photo:", error);
-        toast.error("Failed to delete photo");
-      }
+  const handlePhotoDelete = async (photo: any) => {
+    if (!project || !confirm("Are you sure you want to delete this photo?")) return;
+    const photoUrl = typeof photo === "string" ? photo : photo.url;
+    const target = (project.photos as TaggedPhoto[]).find((p) => p.url === photoUrl);
+    if (!target?._dbId) {
+      toast.error("This photo can't be deleted. Reload the page and try again.");
+      return;
     }
+    try {
+      await dataService.deleteProjectPhoto(target._dbId);
+    } catch (error) {
+      console.error("Error deleting photo:", error);
+      toast.error("Failed to delete photo");
+      return;
+    }
+    const saved = await updateProject({
+      ...project,
+      photos: (project.photos as TaggedPhoto[]).filter((p) => p._dbId !== target._dbId),
+      activityLog: [
+        newActivityEntry("photo_deleted", "Photo deleted from job"),
+        ...(project.activityLog || []),
+      ],
+    });
+    if (selectedPhoto === photoUrl) setSelectedPhoto(null);
+    if (saved) toast.success("Photo deleted");
   };
 
   const handlePhotoToggleFavorite = async (photo: any) => {
@@ -1449,7 +1401,7 @@ export default function ProjectDetail() {
       <AppLayout>
         <div className="container px-4 py-6 max-w-full overflow-x-hidden">
           <div className="flex items-center gap-4 mb-6">
-            <Button variant="ghost" size="icon" disabled>
+            <Button aria-label="Go back" variant="ghost" size="icon" disabled>
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div className="h-8 w-48 bg-muted animate-pulse rounded" />
@@ -1469,7 +1421,7 @@ export default function ProjectDetail() {
         <div className="container px-4 py-6 max-w-full overflow-x-hidden">
           <div className="flex items-center gap-4 mb-6">
             <Link to="/admin/jobs">
-              <Button variant="ghost" size="icon">
+              <Button aria-label="Go back" variant="ghost" size="icon">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
@@ -1501,7 +1453,7 @@ export default function ProjectDetail() {
         <div className="container px-4 py-6 max-w-full overflow-x-hidden">
           <div className="flex items-center gap-4 mb-6">
             <Link to="/admin/jobs">
-              <Button variant="ghost" size="icon">
+              <Button aria-label="Go back" variant="ghost" size="icon">
                 <ArrowLeft className="h-5 w-5" />
               </Button>
             </Link>
@@ -1534,7 +1486,7 @@ export default function ProjectDetail() {
             >
               <div className="flex items-center gap-4 flex-1">
                 <Link to="/admin/jobs" key="back-link">
-                  <Button variant="ghost" size="icon">
+                  <Button aria-label="Go back" variant="ghost" size="icon">
                     <ArrowLeft className="h-5 w-5" />
                   </Button>
                 </Link>
@@ -1675,8 +1627,14 @@ export default function ProjectDetail() {
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem key="share-project" onClick={handleShare}>
                       <Share className="h-4 w-4 mr-2" />
-                      Share Project
+                      Copy Public Link
                     </DropdownMenuItem>
+                    {canWrite && isPublicJob && (
+                      <DropdownMenuItem key="make-private" onClick={() => void makeJobPrivate()}>
+                        <Lock className="h-4 w-4 mr-2" />
+                        Make Private
+                      </DropdownMenuItem>
+                    )}
                     {canWrite && (
                       <DropdownMenuItem key="rename-project" onClick={() => { setEditNameValue(project.name); setEditingName(true); }}>
                         <Edit className="h-4 w-4 mr-2" />
@@ -1712,17 +1670,13 @@ export default function ProjectDetail() {
                         <p className="text-sm text-muted-foreground">
                           <span key="start-date-text">
                             Started:{" "}
-                            {new Date(
-                              project.startDate || project.createdAt,
-                            ).toLocaleDateString()}
+                            {formatJobDate(project.startDate || project.createdAt)}
                           </span>
                           {project.completionDate && (
                             <span key="expected-completion">
                               {" "}
                               • Expected:{" "}
-                              {new Date(
-                                project.completionDate,
-                              ).toLocaleDateString()}
+                              {formatJobDate(project.completionDate)}
                             </span>
                           )}
                         </p>
@@ -2424,7 +2378,7 @@ export default function ProjectDetail() {
                                   </div>
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                      <Button
+                                      <Button aria-label="More actions"
                                         variant="ghost"
                                         size="icon"
                                         className="h-6 w-6"
@@ -2729,7 +2683,7 @@ export default function ProjectDetail() {
                                 {editingTask !== task.id && (
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                      <Button
+                                      <Button aria-label="More actions"
                                         variant="ghost"
                                         size="icon"
                                         className="h-6 w-6"
@@ -2880,7 +2834,7 @@ export default function ProjectDetail() {
                                 {editingChecklistItem !== item.id && (
                                   <DropdownMenu>
                                     <DropdownMenuTrigger asChild>
-                                      <Button
+                                      <Button aria-label="More actions"
                                         variant="ghost"
                                         size="icon"
                                         className="h-6 w-6"
@@ -2995,8 +2949,7 @@ export default function ProjectDetail() {
                                         doc.uploadedAt,
                                       ).toLocaleDateString()}
                                     </span>
-                                    <span>���</span>
-                                    <span>by {doc.uploadedBy}</span>
+                                    {doc.uploadedBy && <span>• by {doc.uploadedBy}</span>}
                                   </div>
                                 </div>
                               </div>
@@ -3025,7 +2978,7 @@ export default function ProjectDetail() {
                                 </Button>
                                 <DropdownMenu>
                                   <DropdownMenuTrigger asChild>
-                                    <Button variant="ghost" size="sm">
+                                    <Button aria-label="More actions" variant="ghost" size="sm">
                                       <MoreVertical className="h-4 w-4" />
                                     </Button>
                                   </DropdownMenuTrigger>
@@ -3219,7 +3172,7 @@ export default function ProjectDetail() {
                         Created
                       </h4>
                       <p className="text-sm text-muted-foreground">
-                        {new Date(project.createdAt).toLocaleDateString()}
+                        {formatJobDate(project.createdAt)}
                       </p>
                     </div>
 
@@ -3527,17 +3480,18 @@ export default function ProjectDetail() {
         {showMediaUploader && (
           <div
             key="media-uploader-modal"
-            className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+            className="fixed inset-0 bg-black/50 flex items-center justify-center z-[200]"
           >
-            <div className="bg-white rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="bg-background rounded-lg p-6 max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
               <div className="flex justify-between items-center mb-4">
                 <h3 className="text-lg font-semibold">Add Photos & Videos</h3>
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => setShowMediaUploader(false)}
+                  aria-label="Close"
                 >
-                  ��
+                  <X className="h-4 w-4" />
                 </Button>
               </div>
               <SmartMediaUploader
@@ -3549,7 +3503,7 @@ export default function ProjectDetail() {
                   customerName: project?.customerName,
                 }}
                 maxFiles={20}
-                maxFileSize={100}
+                maxFileSize={50}
               />
             </div>
           </div>

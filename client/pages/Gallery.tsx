@@ -322,12 +322,12 @@ export default function Gallery() {
     // Date filtering
     if (filters.startDate) {
       filtered = filtered.filter(
-        (photo) => new Date(photo.uploadedAt) >= new Date(filters.startDate),
+        (photo) => new Date(photo.uploadedAt) >= new Date(`${filters.startDate}T00:00:00`),
       );
     }
     if (filters.endDate) {
       filtered = filtered.filter(
-        (photo) => new Date(photo.uploadedAt) <= new Date(filters.endDate),
+        (photo) => new Date(photo.uploadedAt) <= new Date(`${filters.endDate}T23:59:59.999`),
       );
     }
 
@@ -694,7 +694,7 @@ export default function Gallery() {
                       updateFilter("selectedProject", value)
                     }
                   >
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger className="w-full sm:w-48">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -716,7 +716,7 @@ export default function Gallery() {
                       updateFilter("selectedUser", value)
                     }
                   >
-                    <SelectTrigger className="w-48">
+                    <SelectTrigger className="w-full sm:w-48">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -783,7 +783,7 @@ export default function Gallery() {
                 <div className="space-y-2">
                   <Label>View</Label>
                   <Select value="grid">
-                    <SelectTrigger className="w-32">
+                    <SelectTrigger className="w-full sm:w-32">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -1401,7 +1401,7 @@ export default function Gallery() {
               onFilesReady={handleFilesReady}
               acceptedTypes={["image/*", "video/*"]}
               maxFiles={50}
-              maxFileSize={200}
+              maxFileSize={50}
               projectInfo={{
                 name: "Gallery Uploads",
                 keywords: ["gallery", "upload"],

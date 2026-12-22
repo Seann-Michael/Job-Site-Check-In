@@ -118,7 +118,7 @@ export function ModernPhotoCapture({
         onFilesReady={handleFilesReady}
         acceptedTypes={["image/*", "video/*"]}
         maxFiles={20}
-        maxFileSize={100}
+        maxFileSize={50}
         projectInfo={{
           name: projectInfo?.name || "Project",
           keywords: projectInfo?.keywords || [],

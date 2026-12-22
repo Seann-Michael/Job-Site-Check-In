@@ -43,6 +43,7 @@ import {
   renameClientAcrossJobs,
 } from "@/lib/clientNames";
 import { toast } from "sonner";
+import { contactProblem } from "@/lib/validation";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/dataService";
 import { formatDistanceToNow } from "date-fns";
@@ -278,6 +279,11 @@ export default function Clients() {
       toast.error("Client name is required");
       return;
     }
+    const problem = contactProblem({ phone: form.phone, email: form.email });
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
     setSaving(true);
     try {
       if (editClient) {
@@ -388,7 +394,7 @@ export default function Clients() {
 
   const downloadTemplate = () => {
     const exampleRow = ["John Smith", "Acme Corp", "John", "Smith", "555-123-4567", "john@acme.com", "123 Main St, Springfield, IL", "VIP client"];
-    const csv = [CSV_TEMPLATE_HEADERS.join(","), exampleRow.join(",")].join("\n");
+    const csv = [CSV_TEMPLATE_HEADERS, exampleRow].map((row) => row.map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(",")).join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -409,7 +415,10 @@ export default function Clients() {
       let inQuote = false;
       for (let i = 0; i < line.length; i++) {
         const ch = line[i];
-        if (ch === '"') {
+        if (ch === '"' && inQuote && line[i + 1] === '"') {
+          cur += '"';
+          i++;
+        } else if (ch === '"') {
           inQuote = !inQuote;
         } else if (ch === "," && !inQuote) {
           fields.push(cur.trim());
@@ -741,7 +750,8 @@ export default function Clients() {
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                                    aria-label={`Actions for ${clientDisplayLabel(client)}`}
+                                    className="h-8 w-8 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 md:data-[state=open]:opacity-100 transition-opacity"
                                   >
                                     <MoreVertical className="h-4 w-4" />
                                   </Button>
@@ -810,8 +820,9 @@ export default function Clients() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1">
-              <Label>Name *</Label>
+              <Label htmlFor="client-name">Name *</Label>
               <Input
+                id="client-name"
                 autoFocus
                 placeholder="Customer name"
                 value={form.name}
@@ -820,16 +831,18 @@ export default function Clients() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <Label>Phone</Label>
+                <Label htmlFor="client-phone">Phone</Label>
                 <Input
+                  id="client-phone"
                   placeholder="Phone number"
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 />
               </div>
               <div className="space-y-1">
-                <Label>Email</Label>
+                <Label htmlFor="client-email">Email</Label>
                 <Input
+                  id="client-email"
                   placeholder="Email address"
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -837,8 +850,9 @@ export default function Clients() {
               </div>
             </div>
             <div className="space-y-1">
-              <Label>Address</Label>
+              <Label htmlFor="client-address">Address</Label>
               <Input
+                id="client-address"
                 placeholder="Street address"
                 value={form.address}
                 onChange={(e) =>
@@ -847,8 +861,9 @@ export default function Clients() {
               />
             </div>
             <div className="space-y-1">
-              <Label>Notes</Label>
+              <Label htmlFor="client-notes">Notes</Label>
               <Textarea
+                id="client-notes"
                 placeholder="Any notes about this client..."
                 rows={3}
                 value={form.notes}
@@ -872,7 +887,7 @@ export default function Clients() {
       </Dialog>
       {/* Bulk Upload Dialog */}
       <Dialog open={showBulkDialog} onOpenChange={(open) => { if (!bulkImporting) setShowBulkDialog(open); }}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto [&>*]:min-w-0">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileSpreadsheet className="h-5 w-5" />

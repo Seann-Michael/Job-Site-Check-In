@@ -650,7 +650,7 @@ export default function SuperAdminPerformance() {
             <div className="grid gap-6 md:grid-cols-2">
               <Card>
                 <CardHeader>
-                  <CardTitle>Supabase Table Health</CardTitle>
+                  <CardTitle>Database Table Health</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">

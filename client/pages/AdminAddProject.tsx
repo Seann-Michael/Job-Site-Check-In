@@ -30,6 +30,8 @@ import {
 import React, { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
+import { localToday } from "@/lib/jobRecord";
+import { contactProblem } from "@/lib/validation";
 import { aiApi, aiErrorMessage } from "@/lib/api";
 import type { ProjectInfo } from "@/lib/mediaMetadata";
 import { generateProjectId } from "@/lib/idGenerator";
@@ -96,7 +98,7 @@ export default function AdminAddProject() {
     customerEmail: "",
     mobilePhone: "",
     additionalPhones: [""],
-    startDate: new Date().toISOString().split("T")[0], // Auto-populated with today
+    startDate: localToday(), // Auto-populated with today
     completionDate: "",
     dueDate: "",
     budget: "",
@@ -205,12 +207,9 @@ export default function AdminAddProject() {
       const serviceType =
         HOME_SERVICE_TYPES.find((t) => t.value === formData.type)?.label || "Service";
       const location = [formData.city, formData.state].filter(Boolean).join(", ");
-      const context = `Job name: ${formData.name}. Service type: ${serviceType}.${
-        location ? ` Location: ${location}.` : ""
-      }`;
       const { text } = await aiApi.enhanceDescription(
         formData.description || formData.name,
-        context,
+        { industry: serviceType, city: location || undefined },
       );
       if (text?.trim()) {
         setFormData((prev) => ({ ...prev, description: text.trim() }));
@@ -393,6 +392,26 @@ export default function AdminAddProject() {
 
     if (!formData.name || !formData.description) {
       toast.error("Please fill in the required fields");
+      return;
+    }
+    const problem = contactProblem({
+      phone: formData.mobilePhone,
+      email: formData.customerEmail,
+    });
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    if (!formData.customerName.trim() && (formData.customerEmail || formData.mobilePhone)) {
+      toast.error("Enter the customer's name to save their phone or email");
+      return;
+    }
+    if (
+      formData.startDate &&
+      formData.completionDate &&
+      formData.completionDate < formData.startDate
+    ) {
+      toast.error("The completion date can't be before the start date");
       return;
     }
 

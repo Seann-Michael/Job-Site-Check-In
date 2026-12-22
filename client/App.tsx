@@ -204,7 +204,7 @@ const App = () => (
                 <Route
                   path="/admin/app-pages"
                   element={
-                    <ProtectedRoute>
+                    <ProtectedRoute roles={["super_admin"]}>
                       <AppPages />
                     </ProtectedRoute>
                   }

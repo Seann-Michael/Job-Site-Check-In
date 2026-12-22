@@ -44,6 +44,9 @@ import {
   type SecureMediaFile,
 } from "@/lib/secureMediaUrls";
 
+/** The `media` storage bucket rejects anything larger. */
+const MAX_UPLOAD_MB = 50;
+
 interface FileWithMetadata {
   id: string;
   file: File;
@@ -94,7 +97,7 @@ interface SmartMediaUploaderProps {
   acceptedTypes?: string[];
   maxFiles?: number;
   maxFileSize?: number; // in MB (images/documents)
-  maxVideoSize?: number; // in MB (videos, defaults to 2048)
+  maxVideoSize?: number; // in MB (videos)
   projectInfo?: {
     name: string;
     keywords: string[];
@@ -137,8 +140,8 @@ export function SmartMediaUploader({
   onFilesReady,
   acceptedTypes = ["image/*", "video/*"],
   maxFiles = 20,
-  maxFileSize = 100,
-  maxVideoSize = 2048,
+  maxFileSize = MAX_UPLOAD_MB,
+  maxVideoSize = MAX_UPLOAD_MB,
   projectInfo,
   enableAIFeatures = true,
   autoApplyDefaults = true,
@@ -367,7 +370,7 @@ export function SmartMediaUploader({
 
 
       const fileSizeMB = file.size / (1024 * 1024);
-      const sizeLimit = isVideo ? maxVideoSize : maxFileSize;
+      const sizeLimit = Math.min(MAX_UPLOAD_MB, isVideo ? maxVideoSize : maxFileSize);
       if (fileSizeMB > sizeLimit) {
         return {
           valid: false,

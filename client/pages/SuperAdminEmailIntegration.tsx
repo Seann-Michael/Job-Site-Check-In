@@ -856,10 +856,10 @@ export default function SuperAdminEmailIntegration() {
               <div className="grid grid-cols-2 gap-4">
                 <div className="grid gap-2">
                   <Label>Template (Optional)</Label>
-                  <Select value={campaignForm.template_id} onValueChange={(v) => setCampaignForm((p) => ({ ...p, template_id: v }))}>
+                  <Select value={campaignForm.template_id || "none"} onValueChange={(v) => setCampaignForm((p) => ({ ...p, template_id: v === "none" ? "" : v }))}>
                     <SelectTrigger><SelectValue placeholder="None — custom content" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">None — custom content</SelectItem>
+                      <SelectItem value="none">None — custom content</SelectItem>
                       {templates.filter((t) => t.is_active).map((t) => (
                         <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
                       ))}
@@ -1022,7 +1022,7 @@ export default function SuperAdminEmailIntegration() {
                             <TableCell>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                                  <Button aria-label="More actions" variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   <DropdownMenuItem
@@ -1094,7 +1094,7 @@ export default function SuperAdminEmailIntegration() {
                         </div>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                            <Button aria-label="More actions" variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem onClick={() => { setPreviewTemplate(template); setShowPreviewDialog(true); }}>
@@ -1224,7 +1224,7 @@ export default function SuperAdminEmailIntegration() {
                             <TableCell>
                               <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                  <Button variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
+                                  <Button aria-label="More actions" variant="ghost" size="icon"><MoreHorizontal className="h-4 w-4" /></Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                   {campaign.status !== "sent" && campaign.status !== "sending" && (

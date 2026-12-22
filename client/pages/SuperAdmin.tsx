@@ -285,7 +285,7 @@ export default function SuperAdmin() {
           <div>
             <h1 className="text-3xl font-bold">Analytics Dashboard</h1>
             <p className="text-muted-foreground text-sm mt-0.5">
-              Live data from Supabase · Last refreshed {lastRefreshed.toLocaleTimeString()}
+              Live data · Last refreshed {lastRefreshed.toLocaleTimeString()}
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">

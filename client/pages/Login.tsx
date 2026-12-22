@@ -1,3 +1,4 @@
+import { PRIVACY_URL, TERMS_URL } from "@/lib/legal";
 import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +46,7 @@ const slides = [
     icon: Star,
     tag: "Review Management",
     headline: "Turn Happy Customers Into 5-Star Reviews",
-    body: "Send automated review requests via SMS or email right after a job is done. Our review gate filters unhappy customers before they post publicly.",
+    body: "Send automated review requests via SMS or email right after a job is done. Every customer can post on Google or send you private feedback.",
     color: "from-amber-500 to-orange-600",
   },
   {
@@ -353,19 +354,23 @@ export default function Login() {
           {/* ── Disclosure ── */}
           <p className="mt-6 text-center text-xs text-muted-foreground leading-relaxed">
             By signing in, you agree to our{" "}
-            <Link
-              to="/help"
+            <a
+              href={PRIVACY_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="underline underline-offset-2 hover:text-foreground"
             >
               Privacy Policy
-            </Link>{" "}
+            </a>{" "}
             &amp;{" "}
-            <Link
-              to="/help"
+            <a
+              href={TERMS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="underline underline-offset-2 hover:text-foreground"
             >
               Terms of Service
-            </Link>
+            </a>
           </p>
 
           <p className="mt-4 text-center text-sm">

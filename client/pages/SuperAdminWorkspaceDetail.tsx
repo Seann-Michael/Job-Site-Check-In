@@ -404,7 +404,7 @@ export default function SuperAdminWorkspaceDetail() {
         {/* Back + Header */}
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div className="flex items-start gap-3">
-            <Button
+            <Button aria-label="Go back"
               variant="ghost"
               size="icon"
               className="mt-0.5 flex-shrink-0"

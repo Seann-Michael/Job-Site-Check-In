@@ -288,7 +288,7 @@ export default function ReviewDetail() {
 
         {/* ── Page header ─────────────────────────────────────────────────── */}
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="icon" onClick={() => navigate("/admin/reviews")} className="shrink-0">
+          <Button aria-label="Go back" variant="ghost" size="icon" onClick={() => navigate("/admin/reviews")} className="shrink-0">
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="min-w-0 flex-1">

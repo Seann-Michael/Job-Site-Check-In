@@ -512,7 +512,7 @@ export default function SuperAdminIdeas() {
                         <TableCell>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <Button aria-label="More actions" variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
                                 <MoreVertical className="h-4 w-4" />
                               </Button>
                             </DropdownMenuTrigger>
@@ -661,7 +661,7 @@ export default function SuperAdminIdeas() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Edit Idea</DialogTitle>
-            <DialogDescription>Update idea details and admin notes in Supabase.</DialogDescription>
+            <DialogDescription>Update idea details and admin notes.</DialogDescription>
           </DialogHeader>
           {editForm && (
             <div className="space-y-4 py-2">
@@ -757,7 +757,7 @@ export default function SuperAdminIdeas() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete this idea?</AlertDialogTitle>
-            <AlertDialogDescription>This will permanently remove the idea from Supabase. This cannot be undone.</AlertDialogDescription>
+            <AlertDialogDescription>This will permanently remove the idea. This cannot be undone.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
